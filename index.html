@@ -1833,7 +1833,7 @@
   const SIZE = 4;
   const STORAGE_KEY = "huaxia_emperor_2048_v1";
 
-  const imgSrc = (emp) => `assets/emperors/${emp.id}.jpg`;
+  const imgSrc = (emp) => `assets/emperors/${emp.id}.webp`;
 
   // DOM refs
   const boardEl = document.getElementById("board");
@@ -2045,6 +2045,7 @@
     img.className = "tile-img";
     img.alt = `${emp.name}（${emp.dynasty}）`;
     img.src = imgSrc(emp);
+    img.decoding = "async";
     img.draggable = false;
     img.onerror = () => { img.style.display = "none"; };
 
@@ -2675,6 +2676,17 @@
     renderHud();
     renderChain();
   }
+
+  // Silently preload all 15 WebP portraits after first paint so merges never flash blank
+  const preloadPortraits = () => {
+    for (const emp of EMPERORS) {
+      const im = new Image();
+      im.decoding = "async";
+      im.src = imgSrc(emp);
+    }
+  };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(preloadPortraits, { timeout: 1500 });
+  else setTimeout(preloadPortraits, 600);
 
   // =========================================================================
   // 国师推演 · 钦天监（Expectimax 本地国师 + Jev /v1/systemone + LLM 对照）

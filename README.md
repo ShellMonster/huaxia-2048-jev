@@ -11,7 +11,7 @@
 
 棋盘本身没有数字，而是从 **夏桀** 一路合成至 **唐太宗（2048）→ 秦始皇（4096）→ 轩辕黄帝（8192）→ 伏羲（16384）→ 盘古（32768）** 的 15 位华夏帝王与创世神话工笔重彩立绘。
 
-![华夏帝王谱实机预览](docs/preview.png)
+![华夏帝王谱实机预览](docs/preview.webp)
 
 ---
 
@@ -75,8 +75,8 @@ python3 server.py
 .
 ├── index.html          # 游戏 UI + Expectimax 位棋盘引擎 + Jev/LLM 适配器
 ├── server.py           # 零依赖 Python 静态服务 + Keep-Alive 同源代理
-├── assets/emperors/    # 15 位帝王/神话 512x512 压缩立绘（t01.jpg ~ t15.jpg）
-├── docs/preview.png    # 实机界面预览
+├── assets/emperors/    # 15 位帝王/神话 384x384 WebP 立绘（t01.webp ~ t15.webp，总计 ~615 KB）
+├── docs/preview.webp   # 实机界面预览（~111 KB）
 ├── .gitignore
 └── LICENSE             # MIT
 ```

@@ -226,6 +226,7 @@ class GameProxyHandler(SimpleHTTPRequestHandler):
 
 def main() -> None:
     mimetypes.add_type("application/javascript", ".js")
+    mimetypes.add_type("image/webp", ".webp")
     parser = argparse.ArgumentParser(description="华夏帝王谱本地静态与 Jev 同源代理服务")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
