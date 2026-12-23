@@ -1,5 +1,8 @@
 # 华夏帝王谱 · 2048（Local Expectimax + TypeSafe Jev Demo）
 
+> **在线试玩（GitHub Pages）**：[https://shellmonster.github.io/huaxia-2048-jev/](https://shellmonster.github.io/huaxia-2048-jev/)  
+> （线上版开箱即玩并内置「本地国师」Expectimax；接入无 CORS / 内网 Jev 服务请克隆到本地运行 `python3 server.py`）
+
 一个开箱即玩的 **2048 合成演示项目**，用来直观体验和对比三种 AI 决策方式：
 
 1. **本地国师（Expectimax）** — 零依赖纯前端 **65,536 查找表 + 双 `Uint32` 位棋盘 + 零 GC 置换表**，`nneonneo` 经典启发式，免 API Key 开箱即玩。

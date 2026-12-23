@@ -2733,6 +2733,8 @@
     testBtn: document.getElementById("aiTestBtn")
   };
 
+  const isStaticHost = location.protocol === "file:" || /\.github\.io$/i.test(location.hostname);
+
   let aiCfg = {
     engine: "expectimax",
     speedIdx: 1,
@@ -2740,7 +2742,7 @@
     encoding: "powers",
     includeFeatures: true,
     allowFallback: true,
-    mode: location.protocol === "file:" ? "direct" : "proxy",
+    mode: isStaticHost ? "direct" : "proxy",
     baseUrl: "https://api.typesafe.ai/v1",
     model: "jev-latest",
     apiKey: "",
@@ -3540,7 +3542,9 @@
       if (aiCfg.engine === "expectimax") {
         setAiNote("已切到「本地国师」（Expectimax），零延迟、无需 API Key。", "");
       } else if (aiCfg.engine === "jev") {
-        setAiNote("已切到「Jev 决策」(/v1/systemone)。请确保 Upstream 支持 TypeSafe /v1/systemone，或开启本地兜底。", "");
+        setAiNote(isStaticHost
+          ? "静态托管无本地代理：请填支持 HTTPS + CORS 的 /v1/systemone 接口，或本地运行 python3 server.py。"
+          : "已切到「Jev 决策」(/v1/systemone)。请确保 Upstream 支持 TypeSafe /v1/systemone，或开启本地兜底。", "");
       } else {
         setAiNote("已切到「LLM 对照」(/v1/chat/completions)，适合对比普通大模型与 Jev 的速度和水平。", "");
       }
@@ -3603,10 +3607,10 @@
     });
   });
 
-  // Check if served by server.py proxy
+  // Check if served by server.py proxy (skip on file:// or GitHub Pages to avoid 404)
   loadAiCfg();
   syncAiInputsFromCfg();
-  if (location.protocol.startsWith("http")) {
+  if (!isStaticHost && location.protocol.startsWith("http")) {
     fetch("/api/health").then(r => r.ok ? r.json() : null).then(h => {
       if (h && h.proxy) {
         if (!localStorage.getItem(AI_CFG_KEY)) {
