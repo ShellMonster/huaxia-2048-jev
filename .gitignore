@@ -1,0 +1,16 @@
+# Local image generation prompts (not tracked)
+prompts.jsonl
+
+# Large source PNG backups (web uses compressed assets/emperors/*.jpg)
+assets/emperors/raw/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local env / secrets
+.env
+.env.*
+
+# macOS
+.DS_Store

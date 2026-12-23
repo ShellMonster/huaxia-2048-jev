@@ -1,0 +1,3627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>华夏帝王 · 盛世合成（帝王版 2048）</title>
+<style>
+  :root {
+    --bg-deep: #140f0d;
+    --bg-mid: #1f1714;
+    --bg-panel: rgba(39, 29, 24, 0.88);
+    --bg-cell: rgba(25, 18, 15, 0.72);
+    --border-gold: rgba(214, 174, 96, 0.34);
+    --border-gold-strong: rgba(235, 196, 114, 0.72);
+    --gold: #e5be6d;
+    --gold-bright: #fae09c;
+    --cinnabar: #b83227;
+    --cinnabar-bright: #d94638;
+    --ivory: #f6ebd4;
+    --muted: #b8a68a;
+    --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "KaiTi", "STKaiti", Georgia, serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --board-gap: 10px;
+    --board-pad: 12px;
+    --tile-radius: 12px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    min-height: 100%;
+    background:
+      radial-gradient(ellipse 90% 60% at 50% -10%, rgba(184, 50, 39, 0.24), transparent 62%),
+      radial-gradient(ellipse 75% 55% at 50% 110%, rgba(214, 174, 96, 0.14), transparent 60%),
+      radial-gradient(circle at 18% 28%, rgba(214, 174, 96, 0.06), transparent 40%),
+      linear-gradient(165deg, #16100e 0%, #1d1512 45%, #120d0b 100%);
+    color: var(--ivory);
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+  }
+
+  /* Subtle palace lattice pattern */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.045;
+    background-image:
+      linear-gradient(45deg, #e5be6d 1px, transparent 1px),
+      linear-gradient(-45deg, #e5be6d 1px, transparent 1px);
+    background-size: 48px 48px;
+    z-index: 0;
+  }
+
+  .workspace {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 14px 14px 24px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 18px;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 560px;
+    width: 100%;
+    max-width: 580px;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+  }
+
+  /* AI Panel ("国师推演 · 钦天监") */
+  .ai-panel {
+    flex: 0 0 330px;
+    width: 330px;
+    background: linear-gradient(180deg, rgba(39, 29, 24, 0.94) 0%, rgba(22, 16, 14, 0.97) 100%);
+    border: 1.5px solid var(--border-gold);
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 232, 180, 0.12);
+    position: sticky;
+    top: 14px;
+  }
+
+  body.ai-collapsed .ai-panel {
+    display: none;
+  }
+
+  .ai-drawer-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 5, 4, 0.62);
+    backdrop-filter: blur(3px);
+    z-index: 50;
+  }
+
+  .ai-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid rgba(214, 174, 96, 0.22);
+  }
+
+  .ai-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .ai-status-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #8c7a62;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 2px rgba(140, 122, 98, 0.22);
+    transition: background 180ms ease, box-shadow 180ms ease;
+  }
+  .ai-status-dot.running {
+    background: #4ade80;
+    box-shadow: 0 0 10px rgba(74, 222, 128, 0.7), 0 0 0 2px rgba(74, 222, 128, 0.24);
+    animation: aiPulse 1.3s ease-in-out infinite;
+  }
+  .ai-status-dot.thinking {
+    background: #f5c451;
+    box-shadow: 0 0 10px rgba(245, 196, 81, 0.78);
+  }
+  .ai-status-dot.error {
+    background: #f87171;
+    box-shadow: 0 0 10px rgba(248, 113, 113, 0.7);
+  }
+  @keyframes aiPulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.22); opacity: 0.72; }
+  }
+
+  .ai-head h2 {
+    font-family: var(--font-serif);
+    font-size: 15.5px;
+    font-weight: 800;
+    color: var(--gold-bright);
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+
+  .ai-head-badge {
+    font-size: 10px;
+    color: var(--muted);
+    background: rgba(255, 232, 180, 0.07);
+    border: 1px solid rgba(214, 174, 96, 0.25);
+    padding: 1px 6px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .ai-close-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border: 1px solid rgba(214, 174, 96, 0.28);
+    background: rgba(48, 35, 28, 0.7);
+    color: var(--ivory);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .ai-close-btn:hover { border-color: var(--gold-bright); }
+
+  /* Controls */
+  .ai-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+  .ai-controls .btn {
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 12.5px;
+  }
+
+  .ai-speed-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 2px 1px;
+  }
+  .ai-speed-row input[type="range"] {
+    flex: 1;
+    accent-color: #e5be6d;
+    cursor: pointer;
+  }
+  .ai-speed-label {
+    color: var(--gold);
+    font-family: var(--font-serif);
+    min-width: 44px;
+    text-align: right;
+  }
+
+  /* Engine segmented control */
+  .ai-seg {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    padding: 3px;
+    border-radius: 10px;
+    background: rgba(18, 13, 10, 0.78);
+    border: 1px solid rgba(214, 174, 96, 0.22);
+  }
+  .ai-seg button {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 4px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 140ms ease;
+    white-space: nowrap;
+  }
+  .ai-seg button:hover { color: var(--ivory); }
+  .ai-seg button.active {
+    background: linear-gradient(180deg, rgba(184, 58, 45, 0.9), rgba(128, 33, 25, 0.92));
+    color: #fff4da;
+    border-color: rgba(250, 224, 156, 0.45);
+    box-shadow: 0 2px 8px rgba(184, 50, 39, 0.28);
+  }
+
+  /* Probability telemetry card */
+  .ai-card {
+    background: rgba(20, 14, 12, 0.74);
+    border: 1px solid rgba(214, 174, 96, 0.2);
+    border-radius: 11px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .ai-verdict {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .ai-verdict-dir {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--gold-bright);
+    letter-spacing: 0.6px;
+  }
+  .ai-conf-pill {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    color: #1f140d;
+    background: linear-gradient(180deg, #fae09c, #d9a84c);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .prob-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .prob-row {
+    display: grid;
+    grid-template-columns: 44px 1fr 42px;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+  }
+  .prob-row.illegal { opacity: 0.36; }
+  .prob-dir {
+    font-family: var(--font-serif);
+    color: var(--ivory);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .prob-row.chosen .prob-dir { color: var(--gold-bright); }
+  .prob-track {
+    height: 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(214, 174, 96, 0.14);
+    overflow: hidden;
+  }
+  .prob-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(168, 126, 72, 0.65), rgba(214, 174, 96, 0.8));
+    transition: width 220ms cubic-bezier(0.22, 0.9, 0.34, 1);
+  }
+  .prob-row.chosen .prob-fill {
+    background: linear-gradient(90deg, #c93b2e, #f5c451);
+    box-shadow: 0 0 10px rgba(245, 196, 81, 0.45);
+  }
+  .prob-pct {
+    text-align: right;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+  }
+  .prob-row.chosen .prob-pct { color: var(--gold-bright); font-weight: 700; }
+
+  .ai-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(214, 174, 96, 0.14);
+  }
+  .ai-stat {
+    text-align: center;
+  }
+  .ai-stat-val {
+    display: block;
+    font-family: var(--font-serif);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ivory);
+    font-variant-numeric: tabular-nums;
+  }
+  .ai-stat-lbl {
+    display: block;
+    font-size: 9.5px;
+    color: var(--muted);
+    margin-top: 1px;
+  }
+
+  .ai-note {
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--muted);
+    background: rgba(255, 232, 180, 0.04);
+    border-left: 2px solid rgba(229, 190, 109, 0.45);
+    padding: 5px 8px;
+    border-radius: 0 6px 6px 0;
+    word-break: break-word;
+  }
+  .ai-note.is-error {
+    color: #fca5a5;
+    background: rgba(185, 28, 28, 0.16);
+    border-left-color: #f87171;
+  }
+  .ai-note.is-ok {
+    color: #86efac;
+    background: rgba(21, 128, 61, 0.14);
+    border-left-color: #4ade80;
+  }
+
+  /* Log ticker */
+  .ai-log {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 98px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .ai-log-item {
+    font-size: 10.5px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.025);
+    font-variant-numeric: tabular-nums;
+  }
+  .ai-log-item strong { color: var(--ivory); font-weight: 600; }
+  .ai-log-item .tag-fb { color: #fcd34d; }
+
+  /* Collapsible advanced lab settings */
+  .ai-details {
+    background: rgba(20, 14, 12, 0.62);
+    border: 1px solid rgba(214, 174, 96, 0.2);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .ai-details summary {
+    cursor: pointer;
+    padding: 8px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--gold);
+    letter-spacing: 0.4px;
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .ai-details summary::-webkit-details-marker { display: none; }
+  .ai-details summary::after { content: "▾"; font-size: 11px; opacity: 0.75; display: inline-block; transition: transform 150ms ease; }
+  .ai-details[open] summary::after { transform: rotate(180deg); }
+
+  .ai-details-body {
+    padding: 2px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    border-top: 1px solid rgba(214, 174, 96, 0.14);
+  }
+
+  .ai-field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .ai-field label {
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+  .ai-field select,
+  .ai-field input[type="text"],
+  .ai-field input[type="password"] {
+    width: 100%;
+    background: rgba(14, 10, 8, 0.9);
+    color: var(--ivory);
+    border: 1px solid rgba(214, 174, 96, 0.28);
+    border-radius: 7px;
+    padding: 5px 8px;
+    font-size: 11.5px;
+    font-family: var(--font-sans);
+    outline: none;
+  }
+  .ai-field select:focus,
+  .ai-field input:focus {
+    border-color: var(--gold-bright);
+  }
+
+  .ai-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--ivory);
+    cursor: pointer;
+    user-select: none;
+  }
+  .ai-check input { accent-color: #e5be6d; }
+
+  .btn-ai-toggle.active {
+    border-color: rgba(250, 224, 156, 0.75);
+    color: var(--gold-bright);
+    box-shadow: 0 0 12px rgba(229, 190, 109, 0.24);
+  }
+
+  @media (max-width: 959px) {
+    .workspace {
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 12px 24px;
+    }
+    .app {
+      flex: none;
+      width: 100%;
+      max-width: 580px;
+    }
+    .ai-panel {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      top: auto;
+      width: 100%;
+      max-width: none;
+      flex: none;
+      border-radius: 18px 18px 0 0;
+      border-bottom: none;
+      max-height: 78%;
+      overflow-y: auto;
+      z-index: 55;
+      transform: translateY(0);
+      transition: transform 240ms cubic-bezier(0.22, 0.9, 0.34, 1);
+    }
+    body.ai-collapsed .ai-panel {
+      display: none;
+    }
+    body:not(.ai-collapsed) .ai-drawer-backdrop {
+      display: block;
+    }
+  }
+
+  /* Header */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 2px 0;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .brand-seal {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: linear-gradient(145deg, #c93b2e, #8f2219);
+    border: 1.5px solid rgba(250, 224, 156, 0.55);
+    box-shadow: 0 4px 16px rgba(184, 50, 39, 0.42), inset 0 1px 0 rgba(255, 232, 180, 0.35);
+    display: grid;
+    place-items: center;
+    font-family: var(--font-serif);
+    font-weight: 800;
+    font-size: 16px;
+    line-height: 1.05;
+    letter-spacing: 1px;
+    color: #fff3d6;
+    flex-shrink: 0;
+    text-align: center;
+  }
+
+  .brand-text h1 {
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    background: linear-gradient(180deg, #fff1c9 0%, #dfae57 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+
+  .brand-text p {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.8px;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .scores {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .score-box {
+    background: linear-gradient(180deg, rgba(48, 35, 28, 0.92), rgba(29, 21, 18, 0.95));
+    border: 1px solid var(--border-gold);
+    border-radius: 10px;
+    padding: 5px 11px 6px;
+    min-width: 72px;
+    text-align: center;
+    box-shadow: inset 0 1px 0 rgba(255, 230, 175, 0.12), 0 4px 12px rgba(0,0,0,0.3);
+    position: relative;
+  }
+
+  .score-label {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    display: block;
+  }
+
+  .score-val {
+    font-family: var(--font-serif);
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--gold-bright);
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .score-pop {
+    position: absolute;
+    left: 50%;
+    top: 6px;
+    transform: translateX(-50%);
+    font-family: var(--font-serif);
+    font-weight: 700;
+    font-size: 14px;
+    color: #ffe28a;
+    pointer-events: none;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.85);
+    animation: scoreFloat 700ms ease-out forwards;
+  }
+
+  @keyframes scoreFloat {
+    0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -32px) scale(1.1); }
+  }
+
+  /* Controls toolbar */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .btn-group {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    appearance: none;
+    border: 1px solid var(--border-gold);
+    background: linear-gradient(180deg, rgba(61, 45, 36, 0.92), rgba(37, 27, 22, 0.96));
+    color: var(--ivory);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 7px 12px;
+    border-radius: 9px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    letter-spacing: 0.4px;
+    transition: transform 120ms ease, border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+    box-shadow: inset 0 1px 0 rgba(255, 232, 180, 0.14), 0 2px 8px rgba(0,0,0,0.28);
+  }
+
+  .btn:hover:not(:disabled) {
+    border-color: var(--border-gold-strong);
+    background: linear-gradient(180deg, rgba(78, 57, 44, 0.96), rgba(46, 33, 27, 0.98));
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(214, 174, 96, 0.18);
+  }
+
+  .btn:active:not(:disabled) { transform: translateY(0) scale(0.97); }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+  .btn-primary {
+    border-color: rgba(250, 220, 145, 0.58);
+    background: linear-gradient(180deg, #b83a2d 0%, #862219 100%);
+    color: #fff4da;
+    box-shadow: inset 0 1px 0 rgba(255, 228, 170, 0.28), 0 3px 12px rgba(184, 50, 39, 0.35);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, #cd4436 0%, #96291f 100%);
+    border-color: rgba(255, 233, 175, 0.85);
+  }
+
+  .unlock-pill {
+    font-size: 12px;
+    color: var(--gold);
+    background: rgba(39, 29, 24, 0.82);
+    border: 1px solid rgba(214, 174, 96, 0.26);
+    padding: 6px 10px;
+    border-radius: 999px;
+    font-family: var(--font-serif);
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+
+  /* Progression Scroll Ribbon */
+  .progress-wrap {
+    background: linear-gradient(180deg, rgba(42, 31, 26, 0.9), rgba(25, 18, 15, 0.92));
+    border: 1px solid var(--border-gold);
+    border-radius: 12px;
+    padding: 8px 10px;
+    box-shadow: inset 0 1px 0 rgba(255, 228, 170, 0.08), 0 6px 18px rgba(0,0,0,0.32);
+  }
+
+  .progress-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.6px;
+  }
+
+  .progress-head strong {
+    font-family: var(--font-serif);
+    color: var(--gold-bright);
+    font-weight: 700;
+  }
+
+  .chain {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 2px;
+    overflow-x: auto;
+    padding: 5px 1px 2px;
+    scrollbar-width: none;
+  }
+  .chain::-webkit-scrollbar { display: none; }
+
+  .chain-item {
+    flex: 0 0 auto;
+    width: 30px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+    opacity: 0.45;
+    transition: transform 150ms ease, opacity 150ms ease;
+    position: relative;
+  }
+
+  .chain-item.unlocked { opacity: 1; }
+  .chain-item:hover { transform: translateY(-2px); }
+
+  .chain-avatar {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1.5px solid rgba(184, 166, 138, 0.3);
+    background: #221915;
+    display: grid;
+    place-items: center;
+    position: relative;
+  }
+
+  .chain-item.unlocked .chain-avatar {
+    border-color: var(--tier-color, var(--gold));
+    box-shadow: 0 0 8px color-mix(in srgb, var(--tier-color, #e5be6d) 45%, transparent);
+  }
+
+  .chain-item.current .chain-avatar {
+    box-shadow: 0 0 0 2px var(--gold-bright), 0 0 14px rgba(250, 224, 156, 0.55);
+  }
+
+  .chain-item.goal .chain-avatar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1.5px solid #ffd875;
+    border-radius: 6px;
+    pointer-events: none;
+  }
+
+  .chain-arrow {
+    flex: 0 0 auto;
+    color: rgba(229, 190, 109, 0.38);
+    font-size: 8px;
+    line-height: 26px;
+    user-select: none;
+  }
+
+  .chain-goal-badge {
+    position: absolute;
+    top: -6px;
+    right: -2px;
+    font-size: 9px;
+    line-height: 1;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,0.9));
+    z-index: 2;
+  }
+
+  .chain-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .chain-item:not(.unlocked) .chain-avatar img {
+    filter: brightness(0.18) contrast(1.2) grayscale(1);
+    opacity: 0.65;
+  }
+
+  .chain-q {
+    position: absolute;
+    font-family: var(--font-serif);
+    font-size: 13px;
+    color: rgba(235, 200, 130, 0.65);
+    font-weight: 700;
+  }
+
+  .chain-name {
+    font-size: 7.5px;
+    color: var(--muted);
+    font-family: var(--font-serif);
+    line-height: 1.1;
+    white-space: nowrap;
+    max-width: 33px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .chain-item.unlocked .chain-name { color: var(--ivory); }
+
+  /* Board */
+  .board-outer {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    padding: 8px;
+    border-radius: 18px;
+    background: linear-gradient(145deg, rgba(214, 174, 96, 0.36), rgba(95, 67, 42, 0.25) 45%, rgba(214, 174, 96, 0.28));
+    box-shadow:
+      0 22px 50px rgba(0, 0, 0, 0.62),
+      0 2px 0 rgba(255, 232, 180, 0.14) inset,
+      0 0 0 1px rgba(255, 224, 150, 0.18);
+  }
+
+  .board {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background:
+      radial-gradient(circle at 50% 40%, #312520 0%, #221916 100%);
+    border-radius: 13px;
+    padding: var(--board-pad);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow: hidden;
+    box-shadow: inset 0 4px 16px rgba(0, 0, 0, 0.55);
+  }
+
+  .board.shake {
+    animation: boardShake 260ms ease;
+  }
+  @keyframes boardShake {
+    0%, 100% { transform: translate(0, 0); }
+    20% { transform: translate(-3px, 2px); }
+    45% { transform: translate(3px, -2px); }
+    70% { transform: translate(-2px, -1px); }
+  }
+
+  .grid-bg {
+    position: absolute;
+    inset: var(--board-pad);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    gap: var(--board-gap);
+    pointer-events: none;
+  }
+
+  .cell {
+    background: var(--bg-cell);
+    border-radius: var(--tile-radius);
+    border: 1px solid rgba(214, 174, 96, 0.09);
+    box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.48);
+  }
+
+  .tiles-layer {
+    position: absolute;
+    inset: var(--board-pad);
+    pointer-events: none;
+  }
+
+  .fx-layer {
+    position: absolute;
+    inset: var(--board-pad);
+    pointer-events: none;
+    z-index: 20;
+  }
+
+  /* Tiles */
+  /* Turbo mode skips heavy transition lag for blazing auto-play */
+  body.ai-turbo .tile { transition: none !important; }
+  body.ai-turbo .tile.is-new .tile-inner,
+  body.ai-turbo .tile.is-merged .tile-inner { animation: none !important; }
+  body.ai-turbo .board.shake { animation: none !important; }
+
+  .tile {
+    position: absolute;
+    top: 0;
+    left: 0;
+    will-change: transform;
+    transition: transform 135ms cubic-bezier(0.22, 0.9, 0.34, 1);
+    z-index: 2;
+  }
+
+  .tile-inner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--tile-radius);
+    overflow: hidden;
+    background: var(--tier-bg, #2d2320);
+    border: 2px solid var(--tier-border, #8f7a60);
+    box-shadow:
+      0 6px 14px rgba(0, 0, 0, 0.48),
+      inset 0 1px 0 rgba(255, 240, 200, 0.28),
+      var(--tier-glow, 0 0 0 transparent);
+  }
+
+  .tile.is-new .tile-inner {
+    animation: tileAppear 190ms cubic-bezier(0.18, 1.35, 0.35, 1) forwards;
+  }
+
+  .tile.is-merged {
+    z-index: 5;
+  }
+  .tile.is-merged .tile-inner {
+    animation: tileMerge 240ms cubic-bezier(0.22, 1.5, 0.38, 1) forwards;
+  }
+
+  @keyframes tileAppear {
+    0% { transform: scale(0.35); opacity: 0.2; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  @keyframes tileMerge {
+    0% { transform: scale(0.86); }
+    48% { transform: scale(1.13); filter: brightness(1.18); }
+    100% { transform: scale(1); filter: brightness(1); }
+  }
+
+  .tile-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 6%;
+    display: block;
+  }
+
+  .tile-fallback {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-serif);
+    font-weight: 800;
+    font-size: 30px;
+    color: rgba(255, 240, 200, 0.85);
+    background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--tier-border) 42%, #2b201b), #18120f);
+    letter-spacing: 2px;
+  }
+
+  .tile-vignette {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(180deg, rgba(12, 8, 6, 0.56) 0%, transparent 28%, transparent 50%, rgba(10, 7, 5, 0.86) 84%, rgba(8, 5, 4, 0.96) 100%);
+    pointer-events: none;
+  }
+
+  /* High-tier animated shimmer */
+  .tile[data-tier="11"] .tile-inner::after,
+  .tile[data-tier="12"] .tile-inner::after,
+  .tile[data-tier="13"] .tile-inner::after,
+  .tile[data-tier="14"] .tile-inner::after,
+  .tile[data-tier="15"] .tile-inner::after {
+    content: "";
+    position: absolute;
+    inset: -40%;
+    background: linear-gradient(115deg, transparent 36%, rgba(255, 238, 175, 0.28) 50%, transparent 64%);
+    animation: shimmer 3.6s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  @keyframes shimmer {
+    0% { transform: translateX(-60%) rotate(8deg); }
+    45%, 100% { transform: translateX(70%) rotate(8deg); }
+  }
+
+  .tile-dynasty {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    background: var(--seal-bg, #8f2219);
+    color: #fff3d4;
+    border: 1px solid rgba(255, 232, 175, 0.45);
+    font-family: var(--font-serif);
+    font-size: clamp(9px, 2.3vw, 11px);
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    line-height: 1.25;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+    letter-spacing: 0.4px;
+  }
+
+  .tile-grade {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    background: rgba(18, 13, 10, 0.74);
+    color: var(--grade-color, #e6d4b2);
+    border: 1px solid color-mix(in srgb, var(--tier-border, #e5be6d) 65%, transparent);
+    font-family: var(--font-serif);
+    font-size: clamp(8.5px, 2.1vw, 10.5px);
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    line-height: 1.25;
+    backdrop-filter: blur(2px);
+    letter-spacing: 0.3px;
+  }
+
+  .tile-caption {
+    position: absolute;
+    left: 5px;
+    right: 5px;
+    bottom: 5px;
+    text-align: center;
+    line-height: 1.12;
+  }
+
+  .tile-name {
+    font-family: var(--font-serif);
+    font-weight: 800;
+    font-size: clamp(12px, 3.2vw, 16px);
+    color: var(--name-color, #fff6df);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.96), 0 0 10px rgba(0, 0, 0, 0.75);
+    letter-spacing: 0.8px;
+    white-space: nowrap;
+  }
+
+  .tile-sub {
+    font-size: clamp(8.5px, 2vw, 10px);
+    color: rgba(235, 214, 174, 0.88);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* FX bursts */
+  .merge-ring {
+    position: absolute;
+    border-radius: 14px;
+    border: 2.5px solid var(--gold-bright);
+    box-shadow: 0 0 18px rgba(250, 224, 156, 0.72);
+    animation: ringBurst 360ms ease-out forwards;
+    pointer-events: none;
+  }
+
+  @keyframes ringBurst {
+    0% { transform: scale(0.82); opacity: 0.95; }
+    100% { transform: scale(1.24); opacity: 0; }
+  }
+
+  .spark {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ffe7a3;
+    box-shadow: 0 0 8px #ffb947;
+    animation: sparkFly 460ms ease-out forwards;
+    pointer-events: none;
+  }
+
+  @keyframes sparkFly {
+    0% { transform: translate(0, 0) scale(1); opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)) scale(0.15); opacity: 0; }
+  }
+
+  /* New Unlock Toast */
+  .toast {
+    position: fixed;
+    left: 50%;
+    top: 18px;
+    transform: translate(-50%, -140%);
+    z-index: 60;
+    background: linear-gradient(135deg, rgba(46, 30, 23, 0.97), rgba(28, 19, 16, 0.98));
+    border: 1.5px solid var(--gold-bright);
+    border-radius: 14px;
+    padding: 9px 14px 9px 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 24px rgba(229, 190, 109, 0.25);
+    transition: transform 340ms cubic-bezier(0.2, 1.3, 0.35, 1), opacity 250ms ease;
+    opacity: 0;
+    pointer-events: none;
+    max-width: calc(100vw - 28px);
+  }
+  .toast.show {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+  .toast img {
+    width: 44px;
+    height: 44px;
+    border-radius: 9px;
+    object-fit: cover;
+    border: 1.5px solid var(--gold);
+    flex-shrink: 0;
+  }
+  .toast-eyebrow {
+    font-size: 10px;
+    color: var(--gold);
+    letter-spacing: 1.2px;
+  }
+  .toast-title {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--gold-bright);
+    line-height: 1.2;
+  }
+  .toast-desc {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 1px;
+  }
+
+  /* Hint & Footer */
+  .hint-bar {
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+    padding: 2px 6px;
+  }
+  .hint-bar strong { color: var(--gold); font-family: var(--font-serif); font-weight: 700; }
+
+  .hint-keys {
+    display: inline-flex;
+    gap: 4px;
+    margin-left: 4px;
+    vertical-align: middle;
+  }
+  .kbd {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255, 240, 200, 0.08);
+    border: 1px solid rgba(214, 174, 96, 0.25);
+    color: var(--ivory);
+  }
+
+  /* Overlays inside board (Game Over / Victory) */
+  .board-overlay {
+    position: absolute;
+    inset: 0;
+    border-radius: 13px;
+    background: rgba(16, 11, 9, 0.84);
+    backdrop-filter: blur(6px);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    gap: 10px;
+    z-index: 30;
+    animation: fadeIn 240ms ease;
+  }
+  .board-overlay.show { display: flex; }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .overlay-portrait {
+    width: 110px;
+    height: 110px;
+    border-radius: 16px;
+    object-fit: cover;
+    border: 2.5px solid var(--gold-bright);
+    box-shadow: 0 0 32px rgba(250, 224, 156, 0.45), 0 10px 24px rgba(0,0,0,0.65);
+  }
+
+  .overlay-tag {
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--gold);
+    border: 1px solid rgba(229, 190, 109, 0.45);
+    padding: 2px 10px;
+    border-radius: 999px;
+  }
+
+  .overlay-title {
+    font-family: var(--font-serif);
+    font-size: 28px;
+    font-weight: 800;
+    background: linear-gradient(180deg, #fff6d9, #e5b75a);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    letter-spacing: 2px;
+  }
+
+  .overlay-desc {
+    font-size: 13px;
+    color: var(--ivory);
+    opacity: 0.88;
+    max-width: 300px;
+    line-height: 1.55;
+  }
+
+  .overlay-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  /* Modal (Codex & Detail) */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 5, 4, 0.78);
+    backdrop-filter: blur(5px);
+    z-index: 80;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-backdrop.show { display: flex; }
+
+  .modal {
+    width: 100%;
+    max-width: 560px;
+    max-height: 640px;
+    background: linear-gradient(180deg, #271d18 0%, #18120f 100%);
+    border: 1.5px solid var(--border-gold-strong);
+    border-radius: 16px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    border-bottom: 1px solid rgba(214, 174, 96, 0.22);
+    background: rgba(20, 14, 12, 0.65);
+  }
+
+  .modal-head h2 {
+    font-family: var(--font-serif);
+    font-size: 19px;
+    color: var(--gold-bright);
+    letter-spacing: 1.5px;
+  }
+
+  .modal-close {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid rgba(214, 174, 96, 0.35);
+    background: rgba(48, 35, 28, 0.7);
+    color: var(--ivory);
+    font-size: 18px;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+  .modal-close:hover { border-color: var(--gold-bright); }
+
+  .modal-body {
+    padding: 14px 16px 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .codex-intro {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.55;
+    padding: 8px 10px;
+    background: rgba(255, 235, 190, 0.04);
+    border-left: 2.5px solid var(--gold);
+    border-radius: 0 8px 8px 0;
+  }
+
+  .codex-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .codex-card {
+    display: grid;
+    grid-template-columns: 74px 1fr;
+    gap: 12px;
+    padding: 9px;
+    border-radius: 12px;
+    background: rgba(34, 25, 21, 0.85);
+    border: 1px solid rgba(214, 174, 96, 0.22);
+    align-items: center;
+    transition: border-color 150ms ease;
+  }
+
+  .codex-card.unlocked {
+    border-color: color-mix(in srgb, var(--tier-border, #e5be6d) 65%, transparent);
+    background: linear-gradient(135deg, rgba(46, 34, 27, 0.92), rgba(28, 20, 17, 0.95));
+  }
+
+  .codex-card.locked .codex-thumb img {
+    filter: brightness(0.16) grayscale(1);
+    opacity: 0.7;
+  }
+
+  .codex-thumb {
+    width: 74px;
+    height: 74px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1.5px solid var(--tier-border, rgba(184, 166, 138, 0.35));
+    position: relative;
+    background: #1a1310;
+    display: grid;
+    place-items: center;
+  }
+  .codex-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 6%;
+    display: block;
+  }
+  .codex-lock-icon {
+    position: absolute;
+    font-family: var(--font-serif);
+    font-size: 20px;
+    color: rgba(235, 200, 130, 0.72);
+    font-weight: 800;
+  }
+
+  .codex-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .codex-rank {
+    font-family: var(--font-serif);
+    font-size: 11px;
+    font-weight: 700;
+    color: #1f140d;
+    background: linear-gradient(180deg, #fae09c, #d9a84c);
+    padding: 1px 7px;
+    border-radius: 999px;
+  }
+
+  .codex-name {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--ivory);
+  }
+
+  .codex-dynasty {
+    font-size: 11px;
+    color: var(--gold);
+    border: 1px solid rgba(229, 190, 109, 0.32);
+    padding: 0px 6px;
+    border-radius: 4px;
+  }
+
+  .codex-title {
+    font-size: 12px;
+    color: #e8cfa0;
+    margin-top: 3px;
+    font-family: var(--font-serif);
+  }
+
+  .codex-reason {
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.48;
+    margin-top: 4px;
+  }
+
+  .codex-bar-wrap {
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+  .codex-bar {
+    flex: 1;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+  .codex-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--cinnabar-bright), var(--gold-bright));
+  }
+
+  /* Responsive polish */
+  @media (max-width: 440px) {
+    .workspace { padding: 10px 10px 20px; }
+    .app { padding: 0; gap: 10px; }
+    .brand-seal { width: 38px; height: 38px; font-size: 14px; }
+    .brand-text h1 { font-size: 18px; letter-spacing: 1px; }
+    .brand-text p { font-size: 10px; }
+    .score-box { min-width: 60px; padding: 4px 8px 5px; }
+    .score-val { font-size: 16px; }
+    :root { --board-gap: 7px; --board-pad: 9px; --tile-radius: 9px; }
+    .btn { padding: 5.5px 8px; font-size: 11.5px; gap: 3px; }
+    .tile-dynasty, .tile-grade { top: 4px; padding: 1px 4px; font-size: 8.5px; }
+    .tile-dynasty { left: 4px; }
+    .tile-grade { right: 4px; }
+    .hint-keys { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="workspace">
+<main class="app">
+  <header class="header">
+    <div class="brand">
+      <div class="brand-seal">帝王<br/>合成</div>
+      <div class="brand-text">
+        <h1>华夏帝王谱</h1>
+        <p>夏商周至近代 · 以能力论英雄</p>
+      </div>
+    </div>
+    <div class="scores">
+      <div class="score-box" id="scoreBox">
+        <span class="score-label">功绩</span>
+        <span class="score-val" id="scoreVal">0</span>
+      </div>
+      <div class="score-box">
+        <span class="score-label">巅峰</span>
+        <span class="score-val" id="bestVal">0</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="btn-group">
+      <button class="btn btn-primary" id="newBtn" title="重新开始 (R)">↺ 新开一局</button>
+      <button class="btn" id="undoBtn" title="撤回上一步 (Z)" disabled>↶ 悔棋</button>
+      <button class="btn" id="codexBtn">📜 帝王图鉴</button>
+      <button class="btn btn-ai-toggle active" id="aiToggleBtn" title="展开/收起国师推演侧栏">🔮 国师</button>
+      <button class="btn" id="soundBtn" title="切换音效">🔊 音效</button>
+    </div>
+    <div class="unlock-pill" id="unlockPill">已解锁 1 / 15</div>
+  </div>
+
+  <section class="progress-wrap" aria-label="帝王能力晋升序列">
+    <div class="progress-head">
+      <span>能力晋升轴（左弱 → 右强，点击已解锁查看评语）</span>
+      <span>当前最高：<strong id="highestLabel">夏桀</strong></span>
+    </div>
+    <div class="chain" id="chain"></div>
+  </section>
+
+  <section class="board-outer">
+    <div class="board" id="board" role="application" aria-label="华夏帝王合成棋盘">
+      <div class="grid-bg" aria-hidden="true">
+        <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+        <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+        <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+        <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+      </div>
+      <div class="tiles-layer" id="tilesLayer"></div>
+      <div class="fx-layer" id="fxLayer"></div>
+
+      <!-- Victory / Milestone Overlay -->
+      <div class="board-overlay" id="victoryOverlay">
+        <img class="overlay-portrait" id="victoryImg" src="" alt="" />
+        <span class="overlay-tag" id="victoryTag">登基大典 · 达成巅峰</span>
+        <h2 class="overlay-title" id="victoryTitle">唐太宗 · 李世民</h2>
+        <p class="overlay-desc" id="victoryDesc">贞观之治，万国来朝！你已合成传世明君。是否继续征战，冲刺更高帝王？</p>
+        <div class="overlay-actions">
+          <button class="btn btn-primary" id="continueBtn">继续冲刺更高帝王</button>
+          <button class="btn" id="victoryRestartBtn">新开一局</button>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div class="board-overlay" id="gameOverOverlay">
+        <span class="overlay-tag">朝局已定</span>
+        <h2 class="overlay-title">江山难移</h2>
+        <p class="overlay-desc" id="gameOverDesc">已无空位可调兵遣将。本局最高帝王与功绩已载入史册。</p>
+        <div class="overlay-actions">
+          <button class="btn" id="gameOverUndoBtn">↶ 悔棋救局</button>
+          <button class="btn btn-primary" id="retryBtn">↺ 再战天下</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="hint-bar">
+    滑动或按键合并相同帝王，晋升更高能力！目标：<strong>唐太宗</strong>，更高可合 <strong>秦始皇</strong>、<strong>黄帝</strong>、<strong>伏羲</strong> 与 <strong>盘古</strong>
+    <span class="hint-keys"><span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">←</span><span class="kbd">→</span><span class="kbd">WASD</span></span>
+  </footer>
+</main>
+
+<!-- AI Drawer Backdrop (mobile) -->
+<div class="ai-drawer-backdrop" id="aiBackdrop"></div>
+
+<!-- Right Sidebar / Mobile Bottom Drawer: 国师推演 -->
+<aside class="ai-panel" id="aiPanel" aria-label="国师推演 AI 控制台">
+  <div class="ai-head">
+    <div class="ai-title-wrap">
+      <span class="ai-status-dot" id="aiStatusDot"></span>
+      <h2>国师推演 · 钦天监</h2>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <span class="ai-head-badge" id="aiEngineBadge">待命</span>
+      <button class="ai-close-btn" id="aiCloseBtn" title="收起侧栏">×</button>
+    </div>
+  </div>
+
+  <div class="ai-controls">
+    <button class="btn btn-primary" id="aiAutoBtn">▶ 自动代打</button>
+    <button class="btn" id="aiStepBtn">◎ 单步推演</button>
+  </div>
+
+  <div class="ai-speed-row">
+    <span>速度</span>
+    <input type="range" id="aiSpeed" min="0" max="3" step="1" value="1" aria-label="代打速度" />
+    <span class="ai-speed-label" id="aiSpeedLabel">正常</span>
+  </div>
+
+  <div class="ai-seg" role="tablist" aria-label="AI 引擎切换">
+    <button type="button" data-engine="expectimax" class="active">本地国师</button>
+    <button type="button" data-engine="jev">Jev 决策</button>
+    <button type="button" data-engine="llm">LLM 对照</button>
+  </div>
+
+  <section class="ai-card" aria-label="四方向概率分布">
+    <div class="ai-verdict">
+      <span class="ai-verdict-dir" id="aiVerdict">等待推演…</span>
+      <span class="ai-conf-pill" id="aiConf">把握 --</span>
+    </div>
+
+    <div class="prob-list" id="aiProbList">
+      <div class="prob-row" data-dir="up">
+        <span class="prob-dir">↑ 上</span>
+        <div class="prob-track"><div class="prob-fill"></div></div>
+        <span class="prob-pct">--</span>
+      </div>
+      <div class="prob-row" data-dir="down">
+        <span class="prob-dir">↓ 下</span>
+        <div class="prob-track"><div class="prob-fill"></div></div>
+        <span class="prob-pct">--</span>
+      </div>
+      <div class="prob-row" data-dir="left">
+        <span class="prob-dir">← 左</span>
+        <div class="prob-track"><div class="prob-fill"></div></div>
+        <span class="prob-pct">--</span>
+      </div>
+      <div class="prob-row" data-dir="right">
+        <span class="prob-dir">→ 右</span>
+        <div class="prob-track"><div class="prob-fill"></div></div>
+        <span class="prob-pct">--</span>
+      </div>
+    </div>
+
+    <div class="ai-stats">
+      <div class="ai-stat"><span class="ai-stat-val" id="aiStatLat">--</span><span class="ai-stat-lbl">耗时 ms</span></div>
+      <div class="ai-stat"><span class="ai-stat-val" id="aiStatAvg">--</span><span class="ai-stat-lbl">均值 ms</span></div>
+      <div class="ai-stat"><span class="ai-stat-val" id="aiStatMoves">0</span><span class="ai-stat-lbl">步数</span></div>
+      <div class="ai-stat"><span class="ai-stat-val" id="aiStatFb">0</span><span class="ai-stat-lbl">兜底</span></div>
+    </div>
+
+    <div class="ai-note" id="aiNote">本地国师（Expectimax）开箱即用，并输出四方向 softmax 概率；切换到「Jev 决策」可通过同源代理调用 <code>/v1/systemone</code>。</div>
+  </section>
+
+  <div class="ai-log" id="aiLog" aria-label="近期决策记录"></div>
+
+  <details class="ai-details" id="aiLabDetails">
+    <summary>实验配置 · 盘面编码与 Jev 接口</summary>
+    <div class="ai-details-body">
+      <div class="ai-field">
+        <label for="aiCorner">策略偏好（锁角）</label>
+        <select id="aiCorner">
+          <option value="BL">锁左下角（经典推荐）</option>
+          <option value="BR">锁右下角</option>
+          <option value="TL">锁左上角</option>
+          <option value="TR">锁右上角</option>
+        </select>
+      </div>
+      <div class="ai-field">
+        <label for="aiEncoding">盘面编码（喂给 Jev / LLM）</label>
+        <select id="aiEncoding">
+          <option value="powers">2 的幂（2..8192）</option>
+          <option value="exponents">阶位指数（1..13）</option>
+          <option value="markdown">Markdown 表格</option>
+        </select>
+      </div>
+      <label class="ai-check">
+        <input type="checkbox" id="aiIncludeFeatures" checked />
+        附带战术特征（空格/锁角/单调性/平滑度）
+      </label>
+      <label class="ai-check">
+        <input type="checkbox" id="aiAllowFallback" checked />
+        Jev/LLM 失败时允许本地国师兜底
+      </label>
+
+      <div class="ai-field">
+        <label for="aiMode">请求通道</label>
+        <select id="aiMode">
+          <option value="proxy">同源代理 /api/jev（推荐，防 CORS）</option>
+          <option value="direct">直连自定义 Base URL</option>
+        </select>
+      </div>
+      <div class="ai-field">
+        <label for="aiBaseUrl">Upstream Base URL</label>
+        <input type="text" id="aiBaseUrl" value="https://api.typesafe.ai/v1" placeholder="https://api.typesafe.ai/v1" />
+      </div>
+      <div class="ai-field">
+        <label for="aiModel">Model 名称</label>
+        <input type="text" id="aiModel" value="jev-latest" placeholder="jev-latest" />
+      </div>
+      <div class="ai-field">
+        <label for="aiApiKey">API Key（留空则走 server.py 环境变量）</label>
+        <input type="password" id="aiApiKey" placeholder="ts-... / sk-..." autocomplete="off" />
+      </div>
+      <button type="button" class="btn" id="aiTestBtn" style="justify-content:center;padding:6px 10px;font-size:11.5px;">⚡ 测试当前接口连通性</button>
+    </div>
+  </details>
+</aside>
+</div>
+
+<!-- Toast for first-time emperor unlock -->
+<div class="toast" id="toast">
+  <img id="toastImg" src="" alt="" />
+  <div>
+    <div class="toast-eyebrow">✦ 新晋帝王解锁</div>
+    <div class="toast-title" id="toastTitle"></div>
+    <div class="toast-desc" id="toastDesc"></div>
+  </div>
+</div>
+
+<!-- Codex Modal -->
+<div class="modal-backdrop" id="codexModal" role="dialog" aria-modal="true" aria-labelledby="codexHeading">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="codexHeading">华夏帝王能力谱 · 图鉴</h2>
+      <button class="modal-close" id="codexClose" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="codex-intro">
+        从<strong>夏商周</strong>一路纵横至<strong>清末近代</strong>，并向太古延伸至创世巅峰；不按朝代先后，而按<strong>治国、军功、制度与文明影响</strong>综合能力排列为十五阶。棋盘中不显示数字，仅以人物立绘、朝代印章与能力品阶区分。
+      </p>
+      <div class="codex-list" id="codexList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // 13-tier capability ranking (equiv. 2 -> 8192), ZERO raw numbers on tiles
+  const EMPERORS = [
+    {
+      tier: 1, points: 2, id: "t01",
+      name: "夏桀", personal: "履癸", dynasty: "夏", era: "约前1728—前1675",
+      grade: "末流", epithet: "亡夏暴君",
+      power: 12,
+      reason: "横征暴敛、修筑琼室瑶台，尽失民心，终被商汤推翻，成为史书反面标杆。",
+      sealBg: "#5d433b", border: "#7d6858", bg: "#2b221e", nameColor: "#e6d8c8", gradeColor: "#c9b39d",
+      glow: "0 0 0 transparent"
+    },
+    {
+      tier: 2, points: 4, id: "t02",
+      name: "溥仪", personal: "宣统", dynasty: "清末", era: "1906—1967",
+      grade: "傀儡", epithet: "末代哀帝",
+      power: 18,
+      reason: "三岁登基、六岁退位，辗转紫禁城与伪满洲国，一生身不由己，难掌社稷大权。",
+      sealBg: "#49535c", border: "#7d8b96", bg: "#22262b", nameColor: "#e3ebf0", gradeColor: "#b8c7d4",
+      glow: "0 0 0 transparent"
+    },
+    {
+      tier: 3, points: 8, id: "t03",
+      name: "宋徽宗", personal: "赵佶", dynasty: "北宋", era: "1082—1135",
+      grade: "失政", epithet: "书画天子",
+      power: 28,
+      reason: "瘦金体与花鸟画冠绝古今，却宠信奸佞、耽于奇石，酿成靖康之耻，艺绝而政废。",
+      sealBg: "#2e5c5c", border: "#5da09a", bg: "#1c2d2c", nameColor: "#dcf4f0", gradeColor: "#a2dcd6",
+      glow: "0 0 10px rgba(93, 160, 154, 0.22)"
+    },
+    {
+      tier: 4, points: 16, id: "t04",
+      name: "周幽王", personal: "姬宫湦", dynasty: "西周", era: "前795—前771",
+      grade: "倾国", epithet: "烽火戏侯",
+      power: 33,
+      reason: "宠褒姒、废申后、失信诸侯，犬戎入寇而无人勤王，西周百年基业毁于一旦。",
+      sealBg: "#6a442d", border: "#b37b52", bg: "#2f2017", nameColor: "#f7e4d0", gradeColor: "#e2b28b",
+      glow: "0 0 12px rgba(179, 123, 82, 0.26)"
+    },
+    {
+      tier: 5, points: 32, id: "t05",
+      name: "商纣王", personal: "帝辛", dynasty: "商", era: "约前1105—前1046",
+      grade: "刚愎", epithet: "虎力失道",
+      power: 46,
+      reason: "勇力绝伦、经营东夷颇有建树，然酷刑拒谏、耗空国力，终在牧野败于周武王。",
+      sealBg: "#7f2d27", border: "#c75d48", bg: "#321a16", nameColor: "#ffe4dc", gradeColor: "#f2a491",
+      glow: "0 0 14px rgba(199, 93, 72, 0.3)"
+    },
+    {
+      tier: 6, points: 64, id: "t06",
+      name: "隋文帝", personal: "杨坚", dynasty: "隋", era: "541—604",
+      grade: "良主", epithet: "开皇之治",
+      power: 72,
+      reason: "结束三百年南北分裂，创立三省六部与科举雏形，府库充盈，为盛唐奠定制度基石。",
+      sealBg: "#2e4b73", border: "#6695d1", bg: "#1a2536", nameColor: "#e2eeff", gradeColor: "#9cc3f5",
+      glow: "0 0 15px rgba(102, 149, 209, 0.36)"
+    },
+    {
+      tier: 7, points: 128, id: "t07",
+      name: "康熙", personal: "玄烨", dynasty: "清", era: "1654—1722",
+      grade: "大帝", epithet: "千古长治",
+      power: 82,
+      reason: "擒鳌拜、平三藩、收台湾、击准噶尔、签尼布楚，勤政六十一年，开创清朝鼎盛序幕。",
+      sealBg: "#23594a", border: "#55b592", bg: "#162d26", nameColor: "#e0fff3", gradeColor: "#92e3c5",
+      glow: "0 0 16px rgba(85, 181, 146, 0.38)"
+    },
+    {
+      tier: 8, points: 256, id: "t08",
+      name: "成吉思汗", personal: "铁木真", dynasty: "元", era: "1162—1227 · 蒙古帝国",
+      grade: "霸主", epithet: "一代天骄",
+      power: 88,
+      reason: "统一蒙古各部，改写欧亚地缘版图，军事机动与组织统筹能力堪称人类史上巅峰。",
+      sealBg: "#5b3b6e", border: "#b07bd6", bg: "#271b30", nameColor: "#f3e5ff", gradeColor: "#d6b1f2",
+      glow: "0 0 18px rgba(176, 123, 214, 0.42)"
+    },
+    {
+      tier: 9, points: 512, id: "t09",
+      name: "朱元璋", personal: "明太祖", dynasty: "明", era: "1328—1398",
+      grade: "雄主", epithet: "布衣天子",
+      power: 91,
+      reason: "从乞丐僧人起家，驱逐元廷重光汉室，励精图治休养生息，堪称最传奇开国之君。",
+      sealBg: "#9e2b20", border: "#e66647", bg: "#381813", nameColor: "#ffe9e0", gradeColor: "#ffb099",
+      glow: "0 0 20px rgba(230, 102, 71, 0.48)"
+    },
+    {
+      tier: 10, points: 1024, id: "t10",
+      name: "汉武帝", personal: "刘彻", dynasty: "西汉", era: "前156—前87",
+      grade: "英主", epithet: "汉武雄风",
+      power: 94,
+      reason: "破匈奴、通西域、设河西四郡，独尊儒术、强干弱枝，把民族气魄推至前所未有高度。",
+      sealBg: "#8f2424", border: "#e88a38", bg: "#341812", nameColor: "#fff0d6", gradeColor: "#ffc985",
+      glow: "0 0 22px rgba(232, 138, 56, 0.54)"
+    },
+    {
+      tier: 11, points: 2048, id: "t11",
+      name: "唐太宗", personal: "李世民", dynasty: "唐", era: "598—649",
+      grade: "千古", epithet: "贞观天可汗",
+      power: 97,
+      reason: "文韬武略俱绝，虚怀纳谏成贞观之治，远征破突厥获尊「天可汗」，盛世气象万邦仰慕。",
+      sealBg: "#a63022", border: "#f5c451", bg: "#382412", nameColor: "#fff7dc", gradeColor: "#ffe38f",
+      glow: "0 0 26px rgba(245, 196, 81, 0.65)",
+      isGoal: true
+    },
+    {
+      tier: 12, points: 4096, id: "t12",
+      name: "秦始皇", personal: "嬴政", dynasty: "秦", era: "前259—前210",
+      grade: "万古", epithet: "始皇帝",
+      power: 99,
+      reason: "奋六世之余烈横扫六合，废分封行郡县，书同文车同轨统度量衡，奠定两千年大一统格局。",
+      sealBg: "#7d1b1b", border: "#ffda6b", bg: "#261611", nameColor: "#fffbe6", gradeColor: "#ffe99e",
+      glow: "0 0 30px rgba(255, 218, 107, 0.78)",
+      isMilestone: true
+    },
+    {
+      tier: 13, points: 8192, id: "t13",
+      name: "轩辕黄帝", personal: "姬轩辕", dynasty: "上古", era: "人文初祖",
+      grade: "圣君", epithet: "万世至尊",
+      power: 100,
+      reason: "华夏文明共祖，败炎帝、擒蚩尤，肇创历法医药舟车文字，成就传说中的至高圣君巅峰。",
+      sealBg: "#b36b00", border: "#fff0a8", bg: "#3a2b0d", nameColor: "#fffef0", gradeColor: "#fff3ba",
+      glow: "0 0 36px rgba(255, 240, 168, 0.92)",
+      isMilestone: true
+    },
+    {
+      tier: 14, points: 16384, id: "t14",
+      name: "伏羲", personal: "太昊", dynasty: "太古", era: "人文始祖",
+      grade: "皇祖", epithet: "一画开天",
+      power: 100,
+      reason: "仰观天文、俯察地理，始画八卦、结网罟、正姓氏，开启华夏文明与天地秩序之门。",
+      sealBg: "#1e4b6e", border: "#7ee7ff", bg: "#10273b", nameColor: "#ecfcff", gradeColor: "#b8f4ff",
+      glow: "0 0 38px rgba(126, 231, 255, 0.88)",
+      isMilestone: true
+    },
+    {
+      tier: 15, points: 32768, id: "t15",
+      name: "盘古", personal: "创世神", dynasty: "混沌", era: "开天辟地",
+      grade: "创世", epithet: "万象之始",
+      power: 100,
+      reason: "执斧劈开混沌，清气上升为天、浊气下沉为地，身化日月山川，立万世乾坤终极巅峰。",
+      sealBg: "#4a2575", border: "#ffe885", bg: "#1e1030", nameColor: "#fffbe8", gradeColor: "#ffe99e",
+      glow: "0 0 42px rgba(255, 232, 133, 0.95), 0 0 64px rgba(154, 114, 255, 0.6)",
+      isMilestone: true
+    }
+  ];
+
+  const GOAL_TIER = 11; // 唐太宗 = equiv. 2048
+  const SIZE = 4;
+  const STORAGE_KEY = "huaxia_emperor_2048_v1";
+
+  const imgSrc = (emp) => `assets/emperors/${emp.id}.jpg`;
+
+  // DOM refs
+  const boardEl = document.getElementById("board");
+  const tilesLayer = document.getElementById("tilesLayer");
+  const fxLayer = document.getElementById("fxLayer");
+  const scoreVal = document.getElementById("scoreVal");
+  const bestVal = document.getElementById("bestVal");
+  const scoreBox = document.getElementById("scoreBox");
+  const unlockPill = document.getElementById("unlockPill");
+  const highestLabel = document.getElementById("highestLabel");
+  const chainEl = document.getElementById("chain");
+  const newBtn = document.getElementById("newBtn");
+  const undoBtn = document.getElementById("undoBtn");
+  const codexBtn = document.getElementById("codexBtn");
+  const soundBtn = document.getElementById("soundBtn");
+  const victoryOverlay = document.getElementById("victoryOverlay");
+  const victoryImg = document.getElementById("victoryImg");
+  const victoryTag = document.getElementById("victoryTag");
+  const victoryTitle = document.getElementById("victoryTitle");
+  const victoryDesc = document.getElementById("victoryDesc");
+  const continueBtn = document.getElementById("continueBtn");
+  const victoryRestartBtn = document.getElementById("victoryRestartBtn");
+  const gameOverOverlay = document.getElementById("gameOverOverlay");
+  const gameOverDesc = document.getElementById("gameOverDesc");
+  const gameOverUndoBtn = document.getElementById("gameOverUndoBtn");
+  const retryBtn = document.getElementById("retryBtn");
+  const toastEl = document.getElementById("toast");
+  const toastImg = document.getElementById("toastImg");
+  const toastTitle = document.getElementById("toastTitle");
+  const toastDesc = document.getElementById("toastDesc");
+  const codexModal = document.getElementById("codexModal");
+  const codexClose = document.getElementById("codexClose");
+  const codexList = document.getElementById("codexList");
+
+  // State
+  let grid = createEmptyGrid();
+  let tiles = []; // { id, row, col, tier, isNew, isMerged }
+  let nextTileId = 1;
+  let score = 0;
+  let best = 0;
+  let unlocked = new Set([1]);
+  let celebrated = new Set();
+  let undoStack = [];
+  let soundOn = true;
+  let isAnimating = false;
+  let moveTimer = null;
+  let aiRunSeq = 0;
+  let toastTimer = null;
+  let boardMetrics = { tileW: 80, tileH: 80, gap: 10 };
+  let aiAuto = false;
+  let aiSpeedIdx = 1;
+  let aiPausedForMilestone = false;
+  let aiResumeHook = null;
+
+  function createEmptyGrid() {
+    return Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+  }
+
+  function getEmperor(tier) {
+    return EMPERORS[Math.min(Math.max(tier, 1), EMPERORS.length) - 1];
+  }
+
+  // Synthesized pentatonic palace sound effects (no external audio files needed)
+  let audioCtx = null;
+  const PENTATONIC = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66, 1318.51];
+
+  function ensureAudio() {
+    if (!soundOn) return null;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  function playTone(freq, duration = 0.16, type = "triangle", gainPeak = 0.08, delay = 0) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(gainPeak, t + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + duration + 0.02);
+  }
+
+  function playSlideSfx() {
+    playTone(170, 0.07, "sine", 0.035);
+  }
+
+  function playMergeSfx(highestTier) {
+    const idx = Math.min(highestTier - 1, PENTATONIC.length - 1);
+    const base = PENTATONIC[idx];
+    playTone(base, 0.24, "triangle", 0.085);
+    playTone(base * 1.5, 0.3, "sine", 0.045, 0.035);
+  }
+
+  function playUnlockSfx(isGrand = false) {
+    const notes = isGrand ? [523.25, 659.25, 783.99, 1046.5] : [392.00, 523.25, 659.25];
+    notes.forEach((n, i) => playTone(n, isGrand ? 0.55 : 0.36, "triangle", 0.08, i * 0.09));
+    if (isGrand) playTone(130.81, 0.65, "sine", 0.12, 0);
+  }
+
+  // Persistence
+  let lastSaveMs = 0;
+  let lastChainKey = "";
+
+  function saveState(force = false) {
+    const now = Date.now();
+    if (!force && aiAuto && aiSpeedIdx === 3 && (now - lastSaveMs) < 250) return;
+    lastSaveMs = now;
+    try {
+      const payload = {
+        score,
+        best,
+        unlocked: Array.from(unlocked),
+        celebrated: Array.from(celebrated),
+        soundOn,
+        nextTileId,
+        tiles: tiles.map(t => ({ id: t.id, row: t.row, col: t.col, tier: t.tier }))
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) {}
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.tiles) || data.tiles.length === 0) return false;
+      score = Number(data.score) || 0;
+      best = Number(data.best) || 0;
+      unlocked = new Set(Array.isArray(data.unlocked) ? data.unlocked : [1]);
+      celebrated = new Set(Array.isArray(data.celebrated) ? data.celebrated : []);
+      soundOn = typeof data.soundOn === "boolean" ? data.soundOn : true;
+      nextTileId = Number(data.nextTileId) || 1;
+      grid = createEmptyGrid();
+      tiles = [];
+      for (const t of data.tiles) {
+        const tier = Number(t.tier);
+        if (
+          t.row >= 0 && t.row < SIZE &&
+          t.col >= 0 && t.col < SIZE &&
+          tier >= 1 && tier <= EMPERORS.length &&
+          !grid[t.row][t.col]
+        ) {
+          const obj = { id: t.id || nextTileId++, row: t.row, col: t.col, tier, isNew: false, isMerged: false };
+          tiles.push(obj);
+          grid[obj.row][obj.col] = obj;
+          unlocked.add(obj.tier);
+        }
+      }
+      return tiles.length > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Layout metrics
+  function computeBoardMetrics() {
+    const cs = getComputedStyle(boardEl);
+    const pad = parseFloat(cs.paddingLeft) || 12;
+    const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--board-gap")) || 10;
+    const inner = boardEl.clientWidth - pad * 2;
+    const tileSize = (inner - gap * (SIZE - 1)) / SIZE;
+    boardMetrics = { tileW: tileSize, tileH: tileSize, gap };
+  }
+
+  function posFor(row, col) {
+    return {
+      x: col * (boardMetrics.tileW + boardMetrics.gap),
+      y: row * (boardMetrics.tileH + boardMetrics.gap)
+    };
+  }
+
+  // Render tiles using stable DOM nodes by tile.id for smooth glide animation
+  const tileNodes = new Map();
+
+  function buildTileElement(tile) {
+    const emp = getEmperor(tile.tier);
+    const el = document.createElement("div");
+    el.className = "tile";
+    el.dataset.id = String(tile.id);
+    el.dataset.tier = String(tile.tier);
+    el.style.setProperty("--tier-bg", emp.bg);
+    el.style.setProperty("--tier-border", emp.border);
+    el.style.setProperty("--tier-glow", emp.glow);
+    el.style.setProperty("--seal-bg", emp.sealBg);
+    el.style.setProperty("--name-color", emp.nameColor);
+    el.style.setProperty("--grade-color", emp.gradeColor);
+
+    const inner = document.createElement("div");
+    inner.className = "tile-inner";
+
+    const fallback = document.createElement("div");
+    fallback.className = "tile-fallback";
+    fallback.textContent = emp.name.slice(0, 1);
+
+    const img = document.createElement("img");
+    img.className = "tile-img";
+    img.alt = `${emp.name}（${emp.dynasty}）`;
+    img.src = imgSrc(emp);
+    img.draggable = false;
+    img.onerror = () => { img.style.display = "none"; };
+
+    const vig = document.createElement("div");
+    vig.className = "tile-vignette";
+
+    const dyn = document.createElement("span");
+    dyn.className = "tile-dynasty";
+    dyn.textContent = emp.dynasty;
+
+    const grade = document.createElement("span");
+    grade.className = "tile-grade";
+    grade.textContent = emp.grade;
+
+    const cap = document.createElement("div");
+    cap.className = "tile-caption";
+    const nm = document.createElement("div");
+    nm.className = "tile-name";
+    nm.textContent = emp.name;
+    const sub = document.createElement("div");
+    sub.className = "tile-sub";
+    sub.textContent = emp.epithet;
+    cap.appendChild(nm);
+    cap.appendChild(sub);
+
+    inner.appendChild(fallback);
+    inner.appendChild(img);
+    inner.appendChild(vig);
+    inner.appendChild(dyn);
+    inner.appendChild(grade);
+    inner.appendChild(cap);
+    el.appendChild(inner);
+    return el;
+  }
+
+  function renderBoard(removingTiles = []) {
+    computeBoardMetrics();
+    const { tileW, tileH } = boardMetrics;
+    const liveIds = new Set(tiles.map(t => t.id));
+
+    // Animate out absorbed tiles briefly then remove safely (never collide with restored IDs)
+    for (const [id, el] of Array.from(tileNodes.entries())) {
+      if (!liveIds.has(id)) {
+        tileNodes.delete(id);
+        const rem = removingTiles.find(r => r.id === id);
+        if (rem) {
+          const p = posFor(rem.row, rem.col);
+          el.style.zIndex = "1";
+          el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+          setTimeout(() => { el.remove(); }, 140);
+        } else {
+          el.remove();
+        }
+      }
+    }
+
+    for (const tile of tiles) {
+      let el = tileNodes.get(tile.id);
+      if (!el) {
+        el = buildTileElement(tile);
+        tilesLayer.appendChild(el);
+        tileNodes.set(tile.id, el);
+      }
+      el.style.width = `${tileW}px`;
+      el.style.height = `${tileH}px`;
+      const p = posFor(tile.row, tile.col);
+      el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      el.classList.toggle("is-new", Boolean(tile.isNew));
+      el.classList.toggle("is-merged", Boolean(tile.isMerged));
+    }
+  }
+
+  function spawnMergeFx(row, col, tier) {
+    const p = posFor(row, col);
+    const { tileW, tileH } = boardMetrics;
+    const ring = document.createElement("div");
+    ring.className = "merge-ring";
+    ring.style.left = `${p.x}px`;
+    ring.style.top = `${p.y}px`;
+    ring.style.width = `${tileW}px`;
+    ring.style.height = `${tileH}px`;
+    ring.style.borderColor = getEmperor(tier).border;
+    fxLayer.appendChild(ring);
+    setTimeout(() => ring.remove(), 380);
+
+    const count = tier >= 8 ? 10 : 6;
+    const cx = p.x + tileW / 2;
+    const cy = p.y + tileH / 2;
+    for (let i = 0; i < count; i++) {
+      const sp = document.createElement("div");
+      sp.className = "spark";
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const dist = tileW * (0.45 + Math.random() * 0.4);
+      sp.style.left = `${cx - 3}px`;
+      sp.style.top = `${cy - 3}px`;
+      sp.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
+      sp.style.setProperty("--dy", `${Math.sin(angle) * dist}px`);
+      sp.style.background = tier >= 11 ? "#fff1aa" : getEmperor(tier).border;
+      fxLayer.appendChild(sp);
+      setTimeout(() => sp.remove(), 480);
+    }
+  }
+
+  function renderHud(scoreDelta = 0) {
+    scoreVal.textContent = String(score);
+    bestVal.textContent = String(best);
+    if (scoreDelta > 0) {
+      const pop = document.createElement("div");
+      pop.className = "score-pop";
+      pop.textContent = `+${scoreDelta}`;
+      scoreBox.appendChild(pop);
+      setTimeout(() => pop.remove(), 720);
+    }
+    const maxUnlocked = Math.max(1, ...Array.from(unlocked));
+    unlockPill.textContent = `已解锁 ${unlocked.size} / ${EMPERORS.length}`;
+    highestLabel.textContent = `${getEmperor(maxUnlocked).name}（${getEmperor(maxUnlocked).grade}）`;
+    undoBtn.disabled = undoStack.length === 0;
+    gameOverUndoBtn.disabled = undoStack.length === 0;
+    soundBtn.textContent = soundOn ? "🔊 音效" : "🔇 静音";
+  }
+
+  function renderChain() {
+    const currentMax = tiles.reduce((m, t) => Math.max(m, t.tier), 1);
+    const key = `${currentMax}|${Array.from(unlocked).sort((a, b) => a - b).join(",")}`;
+    if (key === lastChainKey && chainEl.children.length > 0) return;
+    lastChainKey = key;
+    chainEl.innerHTML = "";
+    EMPERORS.forEach((emp, idx) => {
+      const isUnlocked = unlocked.has(emp.tier);
+      const item = document.createElement("div");
+      item.className = `chain-item${isUnlocked ? " unlocked" : ""}${emp.tier === currentMax ? " current" : ""}${emp.isGoal ? " goal" : ""}`;
+      item.style.setProperty("--tier-color", emp.border);
+      item.title = isUnlocked ? `${emp.name}（${emp.dynasty} · ${emp.grade}）` : (emp.isGoal ? "目标：千古一帝（未解锁）" : "尚未解锁");
+
+      const av = document.createElement("div");
+      av.className = "chain-avatar";
+      const img = document.createElement("img");
+      img.src = imgSrc(emp);
+      img.alt = emp.name;
+      img.onerror = () => { img.style.visibility = "hidden"; };
+      av.appendChild(img);
+      if (!isUnlocked) {
+        const q = document.createElement("span");
+        q.className = "chain-q";
+        q.textContent = "?";
+        av.appendChild(q);
+      }
+      if (emp.isGoal || emp.tier === EMPERORS.length) {
+        const crown = document.createElement("span");
+        crown.className = "chain-goal-badge";
+        crown.textContent = emp.tier === EMPERORS.length ? "✦" : "👑";
+        item.appendChild(crown);
+      }
+
+      const nm = document.createElement("span");
+      nm.className = "chain-name";
+      nm.textContent = isUnlocked ? emp.name : emp.grade;
+
+      item.appendChild(av);
+      item.appendChild(nm);
+      item.addEventListener("click", () => openCodex(emp.tier));
+      chainEl.appendChild(item);
+
+      if (idx < EMPERORS.length - 1) {
+        const arrow = document.createElement("span");
+        arrow.className = "chain-arrow";
+        arrow.textContent = "›";
+        chainEl.appendChild(arrow);
+      }
+    });
+  }
+
+  function showToast(emp) {
+    toastImg.src = imgSrc(emp);
+    toastTitle.textContent = `${emp.name} · ${emp.dynasty}（${emp.grade}）`;
+    toastDesc.textContent = emp.epithet;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+  }
+
+  function showMilestone(emp) {
+    victoryImg.src = imgSrc(emp);
+    const tagMap = {
+      11: "登基大典 · 目标达成",
+      12: "超越传世 · 始皇一统",
+      13: "圣君降世 · 万世至尊",
+      14: "太古皇祖 · 一画开天",
+      15: "混沌创世 · 终极登顶"
+    };
+    victoryTag.textContent = tagMap[emp.tier] || "登基大典 · 达成巅峰";
+    victoryTitle.textContent = `${emp.name} · ${emp.personal}`;
+    victoryDesc.textContent = emp.tier === EMPERORS.length
+      ? `${emp.reason} 你已抵达本游戏最高十五阶创世境界！`
+      : `${emp.reason} 是否继续征战，冲刺更高阶神话至尊？`;
+    continueBtn.style.display = emp.tier >= EMPERORS.length ? "none" : "inline-flex";
+    victoryOverlay.classList.add("show");
+  }
+
+  function openCodex(focusTier = null) {
+    codexList.innerHTML = "";
+    for (const emp of EMPERORS) {
+      const isUnlocked = unlocked.has(emp.tier);
+      const card = document.createElement("div");
+      card.className = `codex-card ${isUnlocked ? "unlocked" : "locked"}`;
+      card.style.setProperty("--tier-border", emp.border);
+      card.id = `codex-tier-${emp.tier}`;
+
+      const thumb = document.createElement("div");
+      thumb.className = "codex-thumb";
+      const img = document.createElement("img");
+      img.src = imgSrc(emp);
+      img.alt = isUnlocked ? emp.name : "未解锁";
+      img.onerror = () => { img.style.visibility = "hidden"; };
+      thumb.appendChild(img);
+      if (!isUnlocked) {
+        const lk = document.createElement("span");
+        lk.className = "codex-lock-icon";
+        lk.textContent = "?";
+        thumb.appendChild(lk);
+      }
+
+      const info = document.createElement("div");
+      const meta = document.createElement("div");
+      meta.className = "codex-meta";
+      const rk = document.createElement("span");
+      rk.className = "codex-rank";
+      rk.textContent = `第${emp.tier}阶 · ${emp.grade}`;
+      const nm = document.createElement("span");
+      nm.className = "codex-name";
+      nm.textContent = isUnlocked ? `${emp.name}（${emp.personal}）` : "？？？";
+      const dyn = document.createElement("span");
+      dyn.className = "codex-dynasty";
+      dyn.textContent = emp.dynasty;
+      meta.appendChild(rk);
+      meta.appendChild(nm);
+      meta.appendChild(dyn);
+
+      const title = document.createElement("div");
+      title.className = "codex-title";
+      title.textContent = isUnlocked ? `${emp.epithet} · ${emp.era}` : "合成解锁后揭晓尊号与史评";
+
+      const reason = document.createElement("div");
+      reason.className = "codex-reason";
+      reason.textContent = isUnlocked ? emp.reason : "提示：将两张上一阶帝王合成即可迎请入谱。";
+
+      const barWrap = document.createElement("div");
+      barWrap.className = "codex-bar-wrap";
+      const bar = document.createElement("div");
+      bar.className = "codex-bar";
+      const fill = document.createElement("div");
+      fill.className = "codex-bar-fill";
+      fill.style.width = `${isUnlocked ? emp.power : 8}%`;
+      bar.appendChild(fill);
+      const pw = document.createElement("span");
+      pw.textContent = isUnlocked ? `综合能力 ${emp.power}` : "能力待揭晓";
+      barWrap.appendChild(bar);
+      barWrap.appendChild(pw);
+
+      info.appendChild(meta);
+      info.appendChild(title);
+      info.appendChild(reason);
+      info.appendChild(barWrap);
+      card.appendChild(thumb);
+      card.appendChild(info);
+      codexList.appendChild(card);
+    }
+
+    codexModal.classList.add("show");
+    if (focusTier) {
+      requestAnimationFrame(() => {
+        const target = document.getElementById(`codex-tier-${focusTier}`);
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    }
+  }
+
+  // Game logic
+  function emptyCells() {
+    const out = [];
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        if (!grid[r][c]) out.push({ r, c });
+      }
+    }
+    return out;
+  }
+
+  function addRandomTile() {
+    const empties = emptyCells();
+    if (!empties.length) return null;
+    const pick = empties[Math.floor(Math.random() * empties.length)];
+    // 90% tier 1 (夏桀), 10% tier 2 (溥仪)
+    const tier = Math.random() < 0.9 ? 1 : 2;
+    const t = { id: nextTileId++, row: pick.r, col: pick.c, tier, isNew: true, isMerged: false };
+    grid[pick.r][pick.c] = t;
+    tiles.push(t);
+    unlocked.add(tier);
+    return t;
+  }
+
+  function undo() {
+    if (!undoStack.length || isAnimating) return;
+    aiRunSeq++;
+    aiPausedForMilestone = false;
+    const snap = undoStack.pop();
+    score = snap.score;
+    grid = createEmptyGrid();
+    tiles = [];
+    for (const t of snap.tiles) {
+      const obj = { id: t.id, row: t.row, col: t.col, tier: t.tier, isNew: false, isMerged: false };
+      tiles.push(obj);
+      grid[obj.row][obj.col] = obj;
+    }
+    gameOverOverlay.classList.remove("show");
+    victoryOverlay.classList.remove("show");
+    renderBoard();
+    renderHud();
+    renderChain();
+    saveState();
+  }
+
+  function resetGame() {
+    clearTimeout(moveTimer);
+    moveTimer = null;
+    isAnimating = false;
+    aiRunSeq++;
+    aiPausedForMilestone = false;
+    celebrated.clear();
+    grid = createEmptyGrid();
+    tiles = [];
+    undoStack = [];
+    score = 0;
+    lastChainKey = "";
+    gameOverOverlay.classList.remove("show");
+    victoryOverlay.classList.remove("show");
+    fxLayer.innerHTML = "";
+    // Clear existing DOM nodes cleanly (including orphaned fading nodes)
+    tileNodes.clear();
+    tilesLayer.innerHTML = "";
+    addRandomTile();
+    addRandomTile();
+    renderBoard();
+    renderHud();
+    renderChain();
+    saveState(true);
+  }
+
+  function canMove() {
+    if (emptyCells().length > 0) return true;
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        const t = grid[r][c];
+        if (!t) continue;
+        if (r + 1 < SIZE && grid[r + 1][c] && grid[r + 1][c].tier === t.tier && t.tier < EMPERORS.length) return true;
+        if (c + 1 < SIZE && grid[r][c + 1] && grid[r][c + 1].tier === t.tier && t.tier < EMPERORS.length) return true;
+      }
+    }
+    return false;
+  }
+
+  function move(dir) {
+    if (isAnimating) return;
+    if (victoryOverlay.classList.contains("show") || gameOverOverlay.classList.contains("show") || codexModal.classList.contains("show")) return;
+
+    const vectors = {
+      up: { dr: -1, dc: 0 },
+      down: { dr: 1, dc: 0 },
+      left: { dr: 0, dc: -1 },
+      right: { dr: 0, dc: 1 }
+    };
+    const v = vectors[dir];
+    if (!v) return;
+
+    const rows = [0, 1, 2, 3];
+    const cols = [0, 1, 2, 3];
+    if (v.dr === 1) rows.reverse();
+    if (v.dc === 1) cols.reverse();
+
+    const prevSnapshot = {
+      score,
+      tiles: tiles.map(t => ({ id: t.id, row: t.row, col: t.col, tier: t.tier }))
+    };
+
+    const newGrid = createEmptyGrid();
+    const nextTiles = [];
+    const removed = [];
+    const mergedPositions = [];
+    const mergedSet = new Set();
+    let moved = false;
+    let gained = 0;
+    let highestMergeTier = 0;
+    let newlyUnlocked = null;
+    let milestoneEmp = null;
+
+    // Reset flags
+    for (const r of rows) {
+      for (const c of cols) {
+        const tile = grid[r][c];
+        if (!tile) continue;
+
+        let nr = r;
+        let nc = c;
+        while (true) {
+          const tr = nr + v.dr;
+          const tc = nc + v.dc;
+          if (tr < 0 || tr >= SIZE || tc < 0 || tc >= SIZE) break;
+          const occupant = newGrid[tr][tc];
+          if (!occupant) {
+            nr = tr;
+            nc = tc;
+          } else if (
+            occupant.tier === tile.tier &&
+            !mergedSet.has(`${tr},${tc}`) &&
+            occupant.tier < EMPERORS.length
+          ) {
+            // Merge!
+            const upgradedTier = occupant.tier + 1;
+            removed.push({ id: tile.id, row: tr, col: tc });
+            removed.push({ id: occupant.id, row: tr, col: tc });
+
+            const newTile = {
+              id: nextTileId++,
+              row: tr,
+              col: tc,
+              tier: upgradedTier,
+              isNew: false,
+              isMerged: true
+            };
+            newGrid[tr][tc] = newTile;
+            mergedSet.add(`${tr},${tc}`);
+            const idx = nextTiles.indexOf(occupant);
+            if (idx !== -1) nextTiles.splice(idx, 1);
+            nextTiles.push(newTile);
+            mergedPositions.push({ r: tr, c: tc, tier: upgradedTier });
+
+            const emp = getEmperor(upgradedTier);
+            gained += emp.points;
+            highestMergeTier = Math.max(highestMergeTier, upgradedTier);
+
+            if (!unlocked.has(upgradedTier)) {
+              unlocked.add(upgradedTier);
+              newlyUnlocked = emp;
+            }
+            if ((upgradedTier === GOAL_TIER || emp.isMilestone) && !celebrated.has(upgradedTier)) {
+              celebrated.add(upgradedTier);
+              milestoneEmp = emp;
+            }
+            moved = true;
+            nr = -1; // mark handled
+            break;
+          } else {
+            break;
+          }
+        }
+
+        if (nr !== -1) {
+          if (nr !== r || nc !== c) moved = true;
+          const movedTile = { id: tile.id, row: nr, col: nc, tier: tile.tier, isNew: false, isMerged: false };
+          newGrid[nr][nc] = movedTile;
+          nextTiles.push(movedTile);
+        }
+      }
+    }
+
+    if (!moved) return;
+
+    undoStack.push(prevSnapshot);
+    if (undoStack.length > 10) undoStack.shift();
+
+    grid = newGrid;
+    tiles = nextTiles;
+    score += gained;
+    if (score > best) best = score;
+
+    const turbo = aiAuto && aiSpeedIdx === 3;
+    const animMs = turbo ? 0 : ((aiAuto && aiSpeedIdx === 2) ? 55 : 145);
+
+    const finishMove = () => {
+      addRandomTile();
+      renderBoard();
+      renderHud(turbo ? 0 : gained);
+      renderChain();
+      saveState();
+      isAnimating = false;
+
+      if (milestoneEmp) {
+        saveState(true);
+        if (aiAuto) {
+          aiPausedForMilestone = true;
+          stopAutoPlay();
+          setAiNote(`已达成「${milestoneEmp.name}」！点「继续冲刺更高帝王」自动恢复代打。`, "is-ok");
+        }
+        playUnlockSfx(true);
+        showMilestone(milestoneEmp);
+      } else if (newlyUnlocked) {
+        saveState(true);
+        if (!turbo) {
+          playUnlockSfx(false);
+          showToast(newlyUnlocked);
+        }
+      }
+
+      if (!canMove()) {
+        saveState(true);
+        const maxTier = tiles.reduce((m, t) => Math.max(m, t.tier), 1);
+        const top = getEmperor(maxTier);
+        gameOverDesc.textContent = `本局最高帝王为「${top.name}（${top.dynasty} · ${top.grade}）」，功绩 ${score}。`;
+        gameOverOverlay.classList.add("show");
+      }
+    };
+
+    if (turbo) {
+      finishMove();
+      return;
+    }
+
+    isAnimating = true;
+    renderBoard(removed);
+
+    if (highestMergeTier > 0) {
+      playMergeSfx(highestMergeTier);
+      mergedPositions.forEach(m => spawnMergeFx(m.r, m.c, m.tier));
+      if (highestMergeTier >= 9) {
+        boardEl.classList.remove("shake");
+        void boardEl.offsetWidth;
+        boardEl.classList.add("shake");
+      }
+    } else {
+      playSlideSfx();
+    }
+
+    moveTimer = setTimeout(() => {
+      moveTimer = null;
+      finishMove();
+    }, animMs);
+  }
+
+  // Input handlers
+  const KEY_MAP = {
+    ArrowUp: "up", w: "up", W: "up",
+    ArrowDown: "down", s: "down", S: "down",
+    ArrowLeft: "left", a: "left", A: "left",
+    ArrowRight: "right", d: "right", D: "right"
+  };
+
+  window.addEventListener("keydown", (e) => {
+    const tag = e.target && e.target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (e.key === "Escape") {
+      codexModal.classList.remove("show");
+      if (window.innerWidth < 960) setAiPanelOpen(false);
+      return;
+    }
+    const dir = KEY_MAP[e.key];
+    if (dir && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      aiRunSeq++;
+      move(dir);
+    } else if ((e.key === "z" || e.key === "Z") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      undo();
+    } else if ((e.key === "r" || e.key === "R") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (!codexModal.classList.contains("show")) resetGame();
+    }
+  }, { passive: false });
+
+  // Pointer / Touch swipe
+  let startX = null, startY = null;
+  boardEl.addEventListener("pointerdown", (e) => {
+    if (e.button && e.button !== 0) return;
+    if (e.target && (e.target.closest("button") || e.target.closest(".board-overlay"))) return;
+    startX = e.clientX;
+    startY = e.clientY;
+    boardEl.setPointerCapture?.(e.pointerId);
+  });
+
+  boardEl.addEventListener("pointerup", (e) => {
+    if (startX === null || startY === null) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    startX = null;
+    startY = null;
+    const absX = Math.abs(dx), absY = Math.abs(dy);
+    if (Math.max(absX, absY) < 26) return;
+    aiRunSeq++;
+    if (absX > absY) move(dx > 0 ? "right" : "left");
+    else move(dy > 0 ? "down" : "up");
+  });
+
+  boardEl.addEventListener("pointercancel", () => {
+    startX = null; startY = null;
+  });
+
+  // Buttons
+  newBtn.addEventListener("click", resetGame);
+  retryBtn.addEventListener("click", resetGame);
+  victoryRestartBtn.addEventListener("click", resetGame);
+  undoBtn.addEventListener("click", undo);
+  gameOverUndoBtn.addEventListener("click", undo);
+  continueBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    victoryOverlay.classList.remove("show");
+    isAnimating = false;
+    if (aiPausedForMilestone && typeof aiResumeHook === "function") {
+      aiPausedForMilestone = false;
+      aiResumeHook();
+    }
+  });
+  codexBtn.addEventListener("click", () => openCodex());
+  codexClose.addEventListener("click", () => codexModal.classList.remove("show"));
+  codexModal.addEventListener("click", (e) => {
+    if (e.target === codexModal) codexModal.classList.remove("show");
+  });
+  soundBtn.addEventListener("click", () => {
+    soundOn = !soundOn;
+    renderHud();
+    saveState();
+    if (soundOn) playTone(523.25, 0.14, "triangle", 0.06);
+  });
+
+  window.addEventListener("resize", () => renderBoard());
+
+  // Init game first
+  if (!loadState()) {
+    resetGame();
+  } else {
+    renderBoard();
+    renderHud();
+    renderChain();
+  }
+
+  // =========================================================================
+  // 国师推演 · 钦天监（Expectimax 本地国师 + Jev /v1/systemone + LLM 对照）
+  // =========================================================================
+  const AI_CFG_KEY = "huaxia_emperor_ai_cfg_v1";
+  const DIRS = ["up", "down", "left", "right"];
+  const DIR_LABEL = { up: "↑ 上", down: "↓ 下", left: "← 左", right: "→ 右" };
+  const DIR_DESC = {
+    up: "Slide and merge all tiles upward",
+    down: "Slide and merge all tiles downward",
+    left: "Slide and merge all tiles left",
+    right: "Slide and merge all tiles right"
+  };
+  const CORNER_DESC = {
+    BL: "bottom-left corner",
+    BR: "bottom-right corner",
+    TL: "top-left corner",
+    TR: "top-right corner"
+  };
+  const SPEEDS = [
+    { ms: 650, label: "慢速" },
+    { ms: 200, label: "正常" },
+    { ms: 55, label: "疾风" },
+    { ms: 0, label: "极速" }
+  ];
+
+  const aiRefs = {
+    panel: document.getElementById("aiPanel"),
+    backdrop: document.getElementById("aiBackdrop"),
+    toggleBtn: document.getElementById("aiToggleBtn"),
+    closeBtn: document.getElementById("aiCloseBtn"),
+    statusDot: document.getElementById("aiStatusDot"),
+    engineBadge: document.getElementById("aiEngineBadge"),
+    autoBtn: document.getElementById("aiAutoBtn"),
+    stepBtn: document.getElementById("aiStepBtn"),
+    speed: document.getElementById("aiSpeed"),
+    speedLabel: document.getElementById("aiSpeedLabel"),
+    segBtns: Array.from(document.querySelectorAll(".ai-seg button")),
+    verdict: document.getElementById("aiVerdict"),
+    conf: document.getElementById("aiConf"),
+    probList: document.getElementById("aiProbList"),
+    statLat: document.getElementById("aiStatLat"),
+    statAvg: document.getElementById("aiStatAvg"),
+    statMoves: document.getElementById("aiStatMoves"),
+    statFb: document.getElementById("aiStatFb"),
+    note: document.getElementById("aiNote"),
+    log: document.getElementById("aiLog"),
+    corner: document.getElementById("aiCorner"),
+    encoding: document.getElementById("aiEncoding"),
+    includeFeatures: document.getElementById("aiIncludeFeatures"),
+    allowFallback: document.getElementById("aiAllowFallback"),
+    mode: document.getElementById("aiMode"),
+    baseUrl: document.getElementById("aiBaseUrl"),
+    model: document.getElementById("aiModel"),
+    apiKey: document.getElementById("aiApiKey"),
+    testBtn: document.getElementById("aiTestBtn")
+  };
+
+  let aiCfg = {
+    engine: "expectimax",
+    speedIdx: 1,
+    corner: "BL",
+    encoding: "powers",
+    includeFeatures: true,
+    allowFallback: true,
+    mode: location.protocol === "file:" ? "direct" : "proxy",
+    baseUrl: "https://api.typesafe.ai/v1",
+    model: "jev-latest",
+    apiKey: "",
+    panelOpen: window.innerWidth >= 960
+  };
+
+  let aiBusy = false;
+  let aiTimer = null;
+  let aiMoves = 0;
+  let aiFallbacks = 0;
+  let aiLatencySum = 0;
+  let aiLatencyCount = 0;
+
+  function loadAiCfg() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(AI_CFG_KEY) || "null");
+      if (saved && typeof saved === "object") {
+        aiCfg = { ...aiCfg, ...saved };
+      }
+    } catch (_) {}
+    if (window.innerWidth < 960) aiCfg.panelOpen = false;
+  }
+
+  function saveAiCfg() {
+    try {
+      localStorage.setItem(AI_CFG_KEY, JSON.stringify(aiCfg));
+    } catch (_) {}
+  }
+
+  function setAiPanelOpen(open) {
+    aiCfg.panelOpen = Boolean(open);
+    document.body.classList.toggle("ai-collapsed", !aiCfg.panelOpen);
+    aiRefs.toggleBtn.classList.toggle("active", aiCfg.panelOpen);
+    saveAiCfg();
+  }
+
+  function syncAiInputsFromCfg() {
+    aiRefs.segBtns.forEach(b => b.classList.toggle("active", b.dataset.engine === aiCfg.engine));
+    aiRefs.speed.value = String(aiCfg.speedIdx);
+    aiSpeedIdx = aiCfg.speedIdx;
+    aiRefs.speedLabel.textContent = (SPEEDS[aiCfg.speedIdx] || SPEEDS[1]).label;
+    aiRefs.corner.value = aiCfg.corner;
+    aiRefs.encoding.value = aiCfg.encoding;
+    aiRefs.includeFeatures.checked = Boolean(aiCfg.includeFeatures);
+    aiRefs.allowFallback.checked = Boolean(aiCfg.allowFallback);
+    aiRefs.mode.value = aiCfg.mode;
+    aiRefs.baseUrl.value = aiCfg.baseUrl;
+    aiRefs.model.value = aiCfg.model;
+    aiRefs.apiKey.value = aiCfg.apiKey;
+    setAiPanelOpen(aiCfg.panelOpen);
+  }
+
+  function setAiStatus(state, badgeText) {
+    aiRefs.statusDot.className = "ai-status-dot" + (state ? ` ${state}` : "");
+    aiRefs.engineBadge.textContent = badgeText;
+  }
+
+  function setAiNote(text, kind = "") {
+    aiRefs.note.textContent = text;
+    aiRefs.note.className = "ai-note" + (kind ? ` ${kind}` : "");
+  }
+
+  function getTierMatrix() {
+    const mat = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        mat[r][c] = grid[r][c] ? grid[r][c].tier : 0;
+      }
+    }
+    return mat;
+  }
+
+  // Pure deterministic line slide/merge on tier integers (0 = empty, 1..13)
+  function slideLine(line) {
+    const compact = line.filter(v => v !== 0);
+    const out = [];
+    let gained = 0;
+    for (let i = 0; i < compact.length; i++) {
+      if (i + 1 < compact.length && compact[i] === compact[i + 1] && compact[i] < EMPERORS.length) {
+        const up = compact[i] + 1;
+        out.push(up);
+        gained += EMPERORS[up - 1].points;
+        i++;
+      } else {
+        out.push(compact[i]);
+      }
+    }
+    while (out.length < SIZE) out.push(0);
+    let moved = false;
+    for (let i = 0; i < SIZE; i++) if (out[i] !== line[i]) { moved = true; break; }
+    return { line: out, moved, gained };
+  }
+
+  function simMove(mat, dir) {
+    const next = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+    let moved = false;
+    let gained = 0;
+    if (dir === "left" || dir === "right") {
+      for (let r = 0; r < SIZE; r++) {
+        const src = dir === "left" ? mat[r].slice() : mat[r].slice().reverse();
+        const res = slideLine(src);
+        const row = dir === "left" ? res.line : res.line.reverse();
+        next[r] = row;
+        if (res.moved) moved = true;
+        gained += res.gained;
+      }
+    } else {
+      for (let c = 0; c < SIZE; c++) {
+        const col = [mat[0][c], mat[1][c], mat[2][c], mat[3][c]];
+        const src = dir === "up" ? col : col.reverse();
+        const res = slideLine(src);
+        const out = dir === "up" ? res.line : res.line.reverse();
+        for (let r = 0; r < SIZE; r++) next[r][c] = out[r];
+        if (res.moved) moved = true;
+        gained += res.gained;
+      }
+    }
+    return { grid: next, moved, gained };
+  }
+
+  function getLegalMoves(mat) {
+    return DIRS.filter(d => simMove(mat, d).moved);
+  }
+
+  // Snake weight matrix oriented to chosen anchor corner
+  function buildSnakeWeights(corner) {
+    // Base template anchors strongest tile at bottom-left (r=3, c=0)
+    const base = [
+      [1, 2, 4, 8],
+      [128, 64, 32, 16],
+      [256, 512, 1024, 2048],
+      [32768, 16384, 8192, 4096]
+    ];
+    return base.map((row, r) => row.map((_, c) => {
+      const rr = (corner === "TL" || corner === "TR") ? 3 - r : r;
+      const cc = (corner === "BR" || corner === "TR") ? 3 - c : c;
+      return base[rr][cc];
+    }));
+  }
+
+  function computeHeuristics(mat, corner = "BL") {
+    let empty = 0, maxTier = 0, maxR = 0, maxC = 0, smoothness = 0;
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        const v = mat[r][c];
+        if (v === 0) { empty++; continue; }
+        if (v > maxTier) { maxTier = v; maxR = r; maxC = c; }
+        if (c + 1 < SIZE && mat[r][c + 1] > 0) smoothness -= Math.abs(v - mat[r][c + 1]);
+        if (r + 1 < SIZE && mat[r + 1][c] > 0) smoothness -= Math.abs(v - mat[r + 1][c]);
+      }
+    }
+    let monoR1 = 0, monoR2 = 0, monoC1 = 0, monoC2 = 0;
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE - 1; c++) {
+        const a = mat[r][c], b = mat[r][c + 1];
+        if (a > b) monoR1 += b - a; else monoR2 += a - b;
+      }
+    }
+    for (let c = 0; c < SIZE; c++) {
+      for (let r = 0; r < SIZE - 1; r++) {
+        const a = mat[r][c], b = mat[r + 1][c];
+        if (a > b) monoC1 += b - a; else monoC2 += a - b;
+      }
+    }
+    const monotonicity = Math.max(monoR1, monoR2) + Math.max(monoC1, monoC2);
+    const cornerCoords = { BL: [3, 0], BR: [3, 3], TL: [0, 0], TR: [0, 3] }[corner] || [3, 0];
+    const maxTileCorner = (maxR === cornerCoords[0] && maxC === cornerCoords[1]);
+    return {
+      empty_cells: empty,
+      max_tier: maxTier,
+      max_emperor: maxTier > 0 ? getEmperor(maxTier).name : "无",
+      max_tile_corner: maxTileCorner,
+      monotonicity,
+      smoothness
+    };
+  }
+
+  // =========================================================================
+  // 65,536-LUT Zero-GC Bitboard Expectimax (nneonneo heuristic)
+  // 16 nibbles (4 bits/tile) packed in two Uint32 (lo=rows 0-1, hi=rows 2-3)
+  // =========================================================================
+  const MAX_TIER_LUT = EMPERORS.length;
+  let LUT_READY = false;
+  const LUT_LEFT = new Uint16Array(65536);
+  const LUT_RIGHT = new Uint16Array(65536);
+  const LUT_HEUR = new Float64Array(65536);
+  const TT_SIZE = 1 << 17;
+  const TT_MASK = TT_SIZE - 1;
+  const TT_LO = new Uint32Array(TT_SIZE);
+  const TT_HI = new Uint32Array(TT_SIZE);
+  const TT_VAL = new Float64Array(TT_SIZE);
+  const TT_D = new Int8Array(TT_SIZE);
+  const TT_GEN = new Uint16Array(TT_SIZE);
+  let ttGen = 1;
+
+  function initExpectimaxLUT() {
+    if (LUT_READY) return;
+    for (let row = 0; row < 65536; row++) {
+      const l0 = row & 0xF, l1 = (row >>> 4) & 0xF, l2 = (row >>> 8) & 0xF, l3 = (row >>> 12) & 0xF;
+      const line = [l0, l1, l2, l3];
+      // nneonneo row heuristic: empty + merges - monotonicity - sum_power
+      let sum = 0, empty = 0, merges = 0, prev = 0, counter = 0;
+      for (let i = 0; i < 4; i++) {
+        const rank = line[i];
+        sum += Math.pow(rank, 3.5);
+        if (rank === 0) {
+          empty++;
+        } else {
+          if (prev === rank && rank < MAX_TIER_LUT) counter++;
+          else if (counter > 0) { merges += 1 + counter; counter = 0; }
+          prev = rank;
+        }
+      }
+      if (counter > 0) merges += 1 + counter;
+      let monoL = 0, monoR = 0;
+      for (let i = 1; i < 4; i++) {
+        if (line[i - 1] > line[i]) monoL += Math.pow(line[i - 1], 4) - Math.pow(line[i], 4);
+        else monoR += Math.pow(line[i], 4) - Math.pow(line[i - 1], 4);
+      }
+      LUT_HEUR[row] = 200000.0 + 270.0 * empty + 700.0 * merges
+        - 47.0 * Math.min(monoL, monoR) - 11.0 * sum;
+
+      // Slide left (capped at MAX_TIER_LUT)
+      const nl = [l0, l1, l2, l3];
+      for (let i = 0; i < 3; i++) {
+        let j = i + 1;
+        while (j < 4 && nl[j] === 0) j++;
+        if (j === 4) break;
+        if (nl[i] === 0) { nl[i] = nl[j]; nl[j] = 0; i--; }
+        else if (nl[i] === nl[j] && nl[i] < MAX_TIER_LUT) { nl[i]++; nl[j] = 0; }
+      }
+      LUT_LEFT[row] = nl[0] | (nl[1] << 4) | (nl[2] << 8) | (nl[3] << 12);
+
+      // Slide right
+      const rl = [l3, l2, l1, l0];
+      for (let i = 0; i < 3; i++) {
+        let j = i + 1;
+        while (j < 4 && rl[j] === 0) j++;
+        if (j === 4) break;
+        if (rl[i] === 0) { rl[i] = rl[j]; rl[j] = 0; i--; }
+        else if (rl[i] === rl[j] && rl[i] < MAX_TIER_LUT) { rl[i]++; rl[j] = 0; }
+      }
+      LUT_RIGHT[row] = rl[3] | (rl[2] << 4) | (rl[1] << 8) | (rl[0] << 12);
+    }
+    LUT_READY = true;
+  }
+
+  function packBoard(mat) {
+    const r0 = mat[0][0] | (mat[0][1] << 4) | (mat[0][2] << 8) | (mat[0][3] << 12);
+    const r1 = mat[1][0] | (mat[1][1] << 4) | (mat[1][2] << 8) | (mat[1][3] << 12);
+    const r2 = mat[2][0] | (mat[2][1] << 4) | (mat[2][2] << 8) | (mat[2][3] << 12);
+    const r3 = mat[3][0] | (mat[3][1] << 4) | (mat[3][2] << 8) | (mat[3][3] << 12);
+    return [(r0 | (r1 << 16)) >>> 0, (r2 | (r3 << 16)) >>> 0];
+  }
+
+  // dirIndex: 0=up, 1=down, 2=left, 3=right
+  function moveBits(lo, hi, dirIdx) {
+    if (dirIdx === 2) {
+      return [(LUT_LEFT[lo & 0xFFFF] | (LUT_LEFT[lo >>> 16] << 16)) >>> 0,
+              (LUT_LEFT[hi & 0xFFFF] | (LUT_LEFT[hi >>> 16] << 16)) >>> 0];
+    }
+    if (dirIdx === 3) {
+      return [(LUT_RIGHT[lo & 0xFFFF] | (LUT_RIGHT[lo >>> 16] << 16)) >>> 0,
+              (LUT_RIGHT[hi & 0xFFFF] | (LUT_RIGHT[hi >>> 16] << 16)) >>> 0];
+    }
+    const r0 = lo & 0xFFFF, r1 = lo >>> 16, r2 = hi & 0xFFFF, r3 = hi >>> 16;
+    const tbl = dirIdx === 0 ? LUT_LEFT : LUT_RIGHT;
+    const nc0 = tbl[(r0 & 0xF) | ((r1 & 0xF) << 4) | ((r2 & 0xF) << 8) | ((r3 & 0xF) << 12)];
+    const nc1 = tbl[((r0 >>> 4) & 0xF) | (((r1 >>> 4) & 0xF) << 4) | (((r2 >>> 4) & 0xF) << 8) | (((r3 >>> 4) & 0xF) << 12)];
+    const nc2 = tbl[((r0 >>> 8) & 0xF) | (((r1 >>> 8) & 0xF) << 4) | (((r2 >>> 8) & 0xF) << 8) | (((r3 >>> 8) & 0xF) << 12)];
+    const nc3 = tbl[((r0 >>> 12) & 0xF) | (((r1 >>> 12) & 0xF) << 4) | (((r2 >>> 12) & 0xF) << 8) | (((r3 >>> 12) & 0xF) << 12)];
+    const nr0 = (nc0 & 0xF) | ((nc1 & 0xF) << 4) | ((nc2 & 0xF) << 8) | ((nc3 & 0xF) << 12);
+    const nr1 = ((nc0 >>> 4) & 0xF) | (((nc1 >>> 4) & 0xF) << 4) | (((nc2 >>> 4) & 0xF) << 8) | (((nc3 >>> 4) & 0xF) << 12);
+    const nr2 = ((nc0 >>> 8) & 0xF) | (((nc1 >>> 8) & 0xF) << 4) | (((nc2 >>> 8) & 0xF) << 8) | (((nc3 >>> 8) & 0xF) << 12);
+    const nr3 = ((nc0 >>> 12) & 0xF) | (((nc1 >>> 12) & 0xF) << 4) | (((nc2 >>> 12) & 0xF) << 8) | (((nc3 >>> 12) & 0xF) << 12);
+    return [(nr0 | (nr1 << 16)) >>> 0, (nr2 | (nr3 << 16)) >>> 0];
+  }
+
+  function heurBits(lo, hi) {
+    const r0 = lo & 0xFFFF, r1 = lo >>> 16, r2 = hi & 0xFFFF, r3 = hi >>> 16;
+    return LUT_HEUR[r0] + LUT_HEUR[r1] + LUT_HEUR[r2] + LUT_HEUR[r3]
+         + LUT_HEUR[(r0 & 0xF) | ((r1 & 0xF) << 4) | ((r2 & 0xF) << 8) | ((r3 & 0xF) << 12)]
+         + LUT_HEUR[((r0 >>> 4) & 0xF) | (((r1 >>> 4) & 0xF) << 4) | (((r2 >>> 4) & 0xF) << 8) | (((r3 >>> 4) & 0xF) << 12)]
+         + LUT_HEUR[((r0 >>> 8) & 0xF) | (((r1 >>> 8) & 0xF) << 4) | (((r2 >>> 8) & 0xF) << 8) | (((r3 >>> 8) & 0xF) << 12)]
+         + LUT_HEUR[((r0 >>> 12) & 0xF) | (((r1 >>> 12) & 0xF) << 4) | (((r2 >>> 12) & 0xF) << 8) | (((r3 >>> 12) & 0xF) << 12)];
+  }
+
+  function countEmptyBits(lo, hi) {
+    let e = 0;
+    for (let i = 0; i < 8; i++) {
+      const sh = i * 4;
+      if (((lo >>> sh) & 0xF) === 0) e++;
+      if (((hi >>> sh) & 0xF) === 0) e++;
+    }
+    return e;
+  }
+
+  function countDistinctBits(lo, hi) {
+    let mask = 0;
+    for (let i = 0; i < 8; i++) {
+      const sh = i * 4;
+      const a = (lo >>> sh) & 0xF; if (a) mask |= 1 << a;
+      const b = (hi >>> sh) & 0xF; if (b) mask |= 1 << b;
+    }
+    let c = 0;
+    while (mask) { c += mask & 1; mask >>>= 1; }
+    return c;
+  }
+
+  function maxTileAnyCorner(lo, hi) {
+    let m = 0;
+    for (let i = 0; i < 8; i++) {
+      const sh = i * 4;
+      const a = (lo >>> sh) & 0xF, b = (hi >>> sh) & 0xF;
+      if (a > m) m = a;
+      if (b > m) m = b;
+    }
+    return (lo & 0xF) === m || ((lo >>> 12) & 0xF) === m || ((hi >>> 16) & 0xF) === m || ((hi >>> 28) & 0xF) === m;
+  }
+
+  function solveExpectimax(mat, corner = "BL") {
+    initExpectimaxLUT();
+    const t0 = performance.now();
+    const [lo, hi] = packBoard(mat);
+    const e0 = countEmptyBits(lo, hi);
+    const distinct = countDistinctBits(lo, hi);
+    // Adaptive depth: fast depth 3 normally, depth 4 when tight (<=5 empty), depth 5 clutch endgame
+    const maxDepth = (e0 <= 2 && distinct >= 9) ? 5 : (e0 <= 5 ? 4 : 3);
+    const cprobThresh = maxDepth >= 5 ? 0.0004 : (maxDepth >= 4 ? 0.0006 : 0.001);
+
+    ttGen = (ttGen + 1) & 0xFFFF;
+    if (ttGen === 0) { TT_GEN.fill(0); ttGen = 1; }
+
+    function scoreChance(nlo, nhi, depth, cprob) {
+      if (depth === 0 || cprob < cprobThresh) return heurBits(nlo, nhi);
+      const idx = ((Math.imul(nlo, 2654435761) ^ Math.imul(nhi, 2246822519)) >>> 0) & TT_MASK;
+      if (TT_GEN[idx] === ttGen && TT_LO[idx] === nlo && TT_HI[idx] === nhi && TT_D[idx] >= depth) {
+        return TT_VAL[idx];
+      }
+      const e = countEmptyBits(nlo, nhi);
+      if (e === 0) return heurBits(nlo, nhi);
+      const pCell = cprob / e;
+      let sum = 0;
+      for (let i = 0; i < 8; i++) {
+        const sh = i * 4;
+        if (((nlo >>> sh) & 0xF) === 0) {
+          sum += 0.9 * scoreMax((nlo | (1 << sh)) >>> 0, nhi, depth, pCell * 0.9)
+               + 0.1 * scoreMax((nlo | (2 << sh)) >>> 0, nhi, depth, pCell * 0.1);
+        }
+        if (((nhi >>> sh) & 0xF) === 0) {
+          sum += 0.9 * scoreMax(nlo, (nhi | (1 << sh)) >>> 0, depth, pCell * 0.9)
+               + 0.1 * scoreMax(nlo, (nhi | (2 << sh)) >>> 0, depth, pCell * 0.1);
+        }
+      }
+      const v = sum / e;
+      TT_GEN[idx] = ttGen; TT_LO[idx] = nlo; TT_HI[idx] = nhi; TT_D[idx] = depth; TT_VAL[idx] = v;
+      return v;
+    }
+
+    function scoreMax(tlo, thi, depth, cprob) {
+      let best = 0;
+      for (let dirIdx = 0; dirIdx < 4; dirIdx++) {
+        const res = moveBits(tlo, thi, dirIdx);
+        const nlo = res[0], nhi = res[1];
+        if (nlo === tlo && nhi === thi) continue;
+        const v = scoreChance(nlo, nhi, depth - 1, cprob);
+        if (v > best) best = v;
+      }
+      return best;
+    }
+
+    const rawScores = {};
+    const legal = [];
+    for (let dirIdx = 0; dirIdx < 4; dirIdx++) {
+      const d = DIRS[dirIdx];
+      const [nlo, nhi] = moveBits(lo, hi, dirIdx);
+      if (nlo === lo && nhi === hi) continue;
+      legal.push(d);
+      rawScores[d] = scoreChance(nlo, nhi, maxDepth - 1, 1.0);
+    }
+    if (!legal.length) return null;
+
+    // Softmax over normalized score gaps so probability bars are intuitive
+    const vals = legal.map(d => rawScores[d]);
+    const maxS = Math.max(...vals);
+    const spread = Math.max(1, maxS - Math.min(...vals));
+    const scale = 3.2 / spread;
+    let sumExp = 0;
+    const exps = {};
+    for (const d of legal) {
+      exps[d] = Math.exp(Math.max(-18, (rawScores[d] - maxS) * scale));
+      sumExp += exps[d];
+    }
+    const probs = {};
+    let bestDir = legal[0], bestProb = -1;
+    for (const d of DIRS) {
+      if (legal.includes(d)) {
+        probs[d] = exps[d] / sumExp;
+        if (probs[d] > bestProb) { bestProb = probs[d]; bestDir = d; }
+      } else {
+        probs[d] = 0;
+      }
+    }
+    const lockedAny = maxTileAnyCorner(lo, hi);
+    return {
+      move: bestDir,
+      probs,
+      confidence: bestProb,
+      legal,
+      latency_ms: Math.max(0.1, Number((performance.now() - t0).toFixed(2))),
+      note: `位棋盘 ${maxDepth} 层 · 空格 ${e0} · ${lockedAny ? "角位稳固" : "正在归角"}`,
+      source: "expectimax"
+    };
+  }
+
+  function encodeBoard(mat, format) {
+    const numGrid = mat.map(row => row.map(t => (t === 0 ? 0 : (format === "exponents" ? t : EMPERORS[t - 1].points))));
+    if (format === "markdown") {
+      return numGrid.map(r => `| ${r.map(v => String(v).padStart(4, " ")).join(" | ")} |`).join("\n");
+    }
+    return numGrid;
+  }
+
+  function buildJevPayload(mat, legal) {
+    // Compact representation trims ~40% input tokens and yields sharper confidence
+    const cornerTag = aiCfg.corner || "BL";
+    const boardVal = encodeBoard(mat, aiCfg.encoding);
+    const featStr = aiCfg.includeFeatures
+      ? (() => {
+          const h = computeHeuristics(mat, cornerTag);
+          return ` e=${h.empty_cells} c=${h.max_tile_corner ? 1 : 0} m=${h.monotonicity} s=${h.smoothness}`;
+        })()
+      : "";
+    const criteria = {};
+    for (const d of legal) criteria[d] = "";
+    return {
+      model: (aiCfg.model || "jev-latest").trim(),
+      state: `2048 ${cornerTag} corner:${JSON.stringify(boardVal)} legal:${legal.join("/")}${featStr}`,
+      questions: {
+        next_move: {
+          type: "choice",
+          instructions: `Best legal move (${cornerTag} lock, merge, keep empty)`,
+          criteria
+        }
+      }
+    };
+  }
+
+  function normalizeProbs(rawProbs, legal, chosen) {
+    const out = { up: 0, down: 0, left: 0, right: 0 };
+    if (rawProbs && typeof rawProbs === "object") {
+      let sum = 0;
+      for (const d of legal) {
+        const v = Number(rawProbs[d]);
+        if (Number.isFinite(v) && v >= 0) { out[d] = v; sum += v; }
+      }
+      if (sum > 0) {
+        for (const d of legal) out[d] = out[d] / sum;
+        return out;
+      }
+    }
+    for (const d of legal) out[d] = d === chosen ? 1 : 0;
+    return out;
+  }
+
+  async function callJev(mat, legal) {
+    const payload = buildJevPayload(mat, legal);
+    const t0 = performance.now();
+    let res, json;
+    if (aiCfg.mode === "proxy") {
+      res = await fetch("/api/jev", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          upstream: aiCfg.baseUrl.trim(),
+          apiKey: aiCfg.apiKey.trim(),
+          payload
+        })
+      });
+      json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json?.data?.error?.message || json?.error?.message || `HTTP ${res.status}`;
+        throw new Error(msg);
+      }
+      const data = json.data || {};
+      const ans = data.answers?.next_move || data.decision || data;
+      const moveChoice = String(ans.choice || ans.next_move || "").toLowerCase();
+      if (!legal.includes(moveChoice)) {
+        throw new Error(`Jev 返回了非法方向: ${moveChoice || "(空)"}`);
+      }
+      const probs = normalizeProbs(ans.probabilities || data.probabilities, legal, moveChoice);
+      const conf = Number.isFinite(Number(ans.confidence)) ? Number(ans.confidence) : probs[moveChoice];
+      const tokInfo = data.usage ? ` · ${data.usage.input_tokens || 0}→${data.usage.output_tokens || 0} tok` : "";
+      return {
+        move: moveChoice,
+        probs,
+        confidence: conf,
+        legal,
+        latency_ms: json.latency_ms ?? Number((performance.now() - t0).toFixed(1)),
+        note: `Jev /v1/systemone · ${data.model || aiCfg.model}${tokInfo}`,
+        source: "jev"
+      };
+    } else {
+      const rawBase = aiCfg.baseUrl.trim().replace(/\/+$/, "");
+      let url = rawBase;
+      if (!url.endsWith("/systemone")) {
+        const parsedPath = (() => { try { return new URL(url).pathname; } catch (_) { return "/v1"; } })();
+        url = (parsedPath === "" || parsedPath === "/") ? `${url}/v1/systemone` : `${url}/systemone`;
+      }
+      const headers = { "Content-Type": "application/json" };
+      if (aiCfg.apiKey.trim()) headers["Authorization"] = `Bearer ${aiCfg.apiKey.trim()}`;
+      res = await fetch(url, { method: "POST", headers, body: JSON.stringify(payload) });
+      json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error?.message || `HTTP ${res.status}`);
+      }
+      const ans = json.answers?.next_move || json.decision || json;
+      const moveChoice = String(ans.choice || ans.next_move || "").toLowerCase();
+      if (!legal.includes(moveChoice)) {
+        throw new Error(`Jev 返回了非法方向: ${moveChoice || "(空)"}`);
+      }
+      const probs = normalizeProbs(ans.probabilities || json.probabilities, legal, moveChoice);
+      const conf = Number.isFinite(Number(ans.confidence)) ? Number(ans.confidence) : probs[moveChoice];
+      const tokInfo = json.usage ? ` · ${json.usage.input_tokens || 0}→${json.usage.output_tokens || 0} tok` : "";
+      return {
+        move: moveChoice,
+        probs,
+        confidence: conf,
+        legal,
+        latency_ms: Number((performance.now() - t0).toFixed(1)),
+        note: `直连 /v1/systemone · ${json.model || aiCfg.model}${tokInfo}`,
+        source: "jev"
+      };
+    }
+  }
+
+  async function callLlm(mat, legal) {
+    const boardText = JSON.stringify(encodeBoard(mat, aiCfg.encoding));
+    const feat = aiCfg.includeFeatures ? `\nFeatures: ${JSON.stringify(computeHeuristics(mat, aiCfg.corner))}` : "";
+    const payload = {
+      model: (aiCfg.model || "gpt-4o-mini").trim(),
+      messages: [
+        {
+          role: "system",
+          content: "You are a 2048 expert AI. Respond ONLY with valid JSON: {\"move\":\"up|down|left|right\",\"probs\":{\"up\":0,\"down\":0,\"left\":0,\"right\":0},\"reason\":\"short chinese tip\"}"
+        },
+        {
+          role: "user",
+          content: `Board (${aiCfg.encoding}, 0=empty): ${boardText}\nLegal moves: [${legal.join(", ")}]\nAnchor corner: ${CORNER_DESC[aiCfg.corner]}${feat}`
+        }
+      ],
+      temperature: 0.1
+    };
+    const t0 = performance.now();
+    let res, json, data, lat;
+    if (aiCfg.mode === "proxy") {
+      res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          upstream: aiCfg.baseUrl.trim(),
+          apiKey: aiCfg.apiKey.trim(),
+          payload
+        })
+      });
+      json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json?.data?.error?.message || json?.error?.message || `HTTP ${res.status}`);
+      data = json.data;
+      lat = json.latency_ms;
+    } else {
+      const rawBase = aiCfg.baseUrl.trim().replace(/\/+$/, "");
+      let url = rawBase;
+      if (!url.endsWith("/chat/completions")) {
+        const parsedPath = (() => { try { return new URL(url).pathname; } catch (_) { return "/v1"; } })();
+        url = (parsedPath === "" || parsedPath === "/") ? `${url}/v1/chat/completions` : `${url}/chat/completions`;
+      }
+      const headers = { "Content-Type": "application/json" };
+      if (aiCfg.apiKey.trim()) headers["Authorization"] = `Bearer ${aiCfg.apiKey.trim()}`;
+      res = await fetch(url, { method: "POST", headers, body: JSON.stringify(payload) });
+      data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      lat = Number((performance.now() - t0).toFixed(1));
+    }
+    const content = data?.choices?.[0]?.message?.content || "";
+    const match = content.match(/\{[\s\S]*\}/);
+    const parsed = match ? JSON.parse(match[0]) : {};
+    const mv = String(parsed.move || "").toLowerCase();
+    if (!legal.includes(mv)) throw new Error(`LLM 返回无效方向: ${content.slice(0, 60)}`);
+    const probs = normalizeProbs(parsed.probs, legal, mv);
+    return {
+      move: mv,
+      probs,
+      confidence: probs[mv],
+      legal,
+      latency_ms: lat,
+      note: parsed.reason || `LLM /chat/completions · ${aiCfg.model}`,
+      source: "llm"
+    };
+  }
+
+  function renderAiDecision(decision, fallbackUsed = false) {
+    aiRefs.verdict.textContent = `推荐：${DIR_LABEL[decision.move] || decision.move}`;
+    const confPct = Math.round((decision.confidence || 0) * 100);
+    aiRefs.conf.textContent = `把握 ${confPct}%`;
+
+    const rows = aiRefs.probList.querySelectorAll(".prob-row");
+    rows.forEach(row => {
+      const d = row.dataset.dir;
+      const isLegal = decision.legal.includes(d);
+      const p = decision.probs[d] || 0;
+      const pct = Math.round(p * 100);
+      row.classList.toggle("illegal", !isLegal);
+      row.classList.toggle("chosen", d === decision.move);
+      row.querySelector(".prob-fill").style.width = `${isLegal ? Math.max(2, pct) : 0}%`;
+      row.querySelector(".prob-pct").textContent = isLegal ? `${pct}%` : "非法";
+    });
+
+    aiLatencySum += decision.latency_ms;
+    aiLatencyCount += 1;
+    aiMoves += 1;
+    if (fallbackUsed) aiFallbacks += 1;
+
+    aiRefs.statLat.textContent = String(Math.round(decision.latency_ms));
+    aiRefs.statAvg.textContent = String(Math.round(aiLatencySum / aiLatencyCount));
+    aiRefs.statMoves.textContent = String(aiMoves);
+    aiRefs.statFb.textContent = String(aiFallbacks);
+
+    const logItem = document.createElement("div");
+    logItem.className = "ai-log-item";
+    const leftSpan = document.createElement("span");
+    leftSpan.innerHTML = `#${aiMoves} <strong>${DIR_LABEL[decision.move]}</strong>${fallbackUsed ? ' <span class="tag-fb">[兜底]</span>' : ""}`;
+    const rightSpan = document.createElement("span");
+    rightSpan.textContent = `${confPct}% · ${Math.round(decision.latency_ms)}ms`;
+    logItem.appendChild(leftSpan);
+    logItem.appendChild(rightSpan);
+    aiRefs.log.prepend(logItem);
+    while (aiRefs.log.children.length > 16) aiRefs.log.lastChild.remove();
+  }
+
+  function syncTurboClass() {
+    document.body.classList.toggle("ai-turbo", aiAuto && aiCfg.speedIdx === 3);
+  }
+
+  function stopAutoPlay(reason = "") {
+    aiAuto = false;
+    aiRunSeq++;
+    aiBusy = false;
+    aiRefs.stepBtn.disabled = false;
+    syncTurboClass();
+    clearTimeout(aiTimer);
+    aiTimer = null;
+    saveState(true);
+    aiRefs.autoBtn.textContent = "▶ 自动代打";
+    setAiStatus(reason ? "error" : "", reason ? "已暂停" : "待命");
+    if (reason) setAiNote(reason, "is-error");
+  }
+
+  async function runAiStep() {
+    if (aiBusy || isAnimating) return false;
+    if (gameOverOverlay.classList.contains("show")) {
+      stopAutoPlay();
+      setAiNote("本局已结束，可点「再战天下」或悔棋继续。", "");
+      return false;
+    }
+    if (victoryOverlay.classList.contains("show")) {
+      if (aiAuto) aiPausedForMilestone = true;
+      stopAutoPlay();
+      setAiNote("已达成里程碑！点「继续冲刺更高帝王」后自动恢复代打。", "is-ok");
+      return false;
+    }
+    const mat = getTierMatrix();
+    const legal = getLegalMoves(mat);
+    if (!legal.length) {
+      stopAutoPlay();
+      return false;
+    }
+
+    const myRun = aiRunSeq;
+    aiBusy = true;
+    aiRefs.stepBtn.disabled = true;
+    setAiStatus("thinking", "推演中");
+
+    let decision = null;
+    let fallbackUsed = false;
+
+    try {
+      if (aiCfg.engine === "expectimax") {
+        decision = solveExpectimax(mat, aiCfg.corner);
+      } else if (aiCfg.engine === "jev") {
+        decision = await callJev(mat, legal);
+      } else {
+        decision = await callLlm(mat, legal);
+      }
+      if (myRun !== aiRunSeq) return false;
+      setAiNote(decision.note, aiCfg.engine === "expectimax" ? "" : "is-ok");
+    } catch (err) {
+      if (myRun !== aiRunSeq) return false;
+      if (aiCfg.allowFallback) {
+        decision = solveExpectimax(mat, aiCfg.corner);
+        fallbackUsed = true;
+        setAiNote(`远端未通，已由本地国师兜底：${err.message}`, "is-error");
+      } else {
+        aiBusy = false;
+        aiRefs.stepBtn.disabled = false;
+        stopAutoPlay(`纯 ${aiCfg.engine.toUpperCase()} 模式中止：${err.message}`);
+        return false;
+      }
+    }
+
+    if (myRun !== aiRunSeq) return false;
+    aiBusy = false;
+    aiRefs.stepBtn.disabled = false;
+    if (!decision) return false;
+
+    renderAiDecision(decision, fallbackUsed);
+    move(decision.move);
+    if (aiAuto) setAiStatus("running", fallbackUsed ? "兜底中" : "代打中");
+    else setAiStatus("", "待命");
+    return true;
+  }
+
+  function scheduleNextAuto() {
+    clearTimeout(aiTimer);
+    if (!aiAuto) return;
+    const baseDelay = (SPEEDS[aiCfg.speedIdx] || SPEEDS[1]).ms;
+    // Zero-wait pipeline for remote APIs on fast/turbo & zero-gap tick for turbo local
+    const delay = (aiCfg.engine !== "expectimax" && aiCfg.speedIdx >= 2) ? 0 : baseDelay;
+    if (delay === 0 && !isAnimating) {
+      aiTimer = setTimeout(() => {
+        if (!aiAuto) return;
+        runAiStep().then(ok => { if (ok && aiAuto) scheduleNextAuto(); });
+      }, 0);
+      return;
+    }
+    const waitLoop = () => {
+      if (!aiAuto) return;
+      if (isAnimating) {
+        aiTimer = setTimeout(waitLoop, 8);
+        return;
+      }
+      runAiStep().then(ok => { if (ok && aiAuto) scheduleNextAuto(); });
+    };
+    aiTimer = setTimeout(waitLoop, delay);
+  }
+
+  // Wire UI events
+  aiRefs.toggleBtn.addEventListener("click", () => setAiPanelOpen(!aiCfg.panelOpen));
+  aiRefs.closeBtn.addEventListener("click", () => setAiPanelOpen(false));
+  aiRefs.backdrop.addEventListener("click", () => setAiPanelOpen(false));
+
+  function startAutoPlay() {
+    if (aiAuto) return;
+    aiAuto = true;
+    aiPausedForMilestone = false;
+    syncTurboClass();
+    aiRefs.autoBtn.textContent = "⏸ 暂停代打";
+    setAiStatus("running", "代打中");
+    runAiStep().then(ok => { if (ok && aiAuto) scheduleNextAuto(); });
+  }
+  aiResumeHook = startAutoPlay;
+
+  aiRefs.autoBtn.addEventListener("click", () => {
+    if (aiAuto) {
+      aiPausedForMilestone = false;
+      stopAutoPlay();
+    } else {
+      startAutoPlay();
+    }
+  });
+
+  aiRefs.stepBtn.addEventListener("click", () => {
+    if (aiAuto) stopAutoPlay();
+    runAiStep();
+  });
+
+  aiRefs.speed.addEventListener("input", () => {
+    aiCfg.speedIdx = Number(aiRefs.speed.value);
+    aiSpeedIdx = aiCfg.speedIdx;
+    aiRefs.speedLabel.textContent = (SPEEDS[aiCfg.speedIdx] || SPEEDS[1]).label;
+    syncTurboClass();
+    saveAiCfg();
+  });
+
+  aiRefs.segBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      aiCfg.engine = btn.dataset.engine;
+      aiRefs.segBtns.forEach(b => b.classList.toggle("active", b === btn));
+      if (aiCfg.engine === "jev" && /glm|gpt/i.test(aiCfg.model)) {
+        aiCfg.model = "jev-latest";
+        aiRefs.model.value = aiCfg.model;
+      }
+      if (aiCfg.engine === "llm" && /jev/i.test(aiCfg.model)) {
+        aiCfg.model = "gpt-4o-mini";
+        aiRefs.model.value = aiCfg.model;
+      }
+      saveAiCfg();
+      if (aiCfg.engine === "expectimax") {
+        setAiNote("已切到「本地国师」（Expectimax），零延迟、无需 API Key。", "");
+      } else if (aiCfg.engine === "jev") {
+        setAiNote("已切到「Jev 决策」(/v1/systemone)。请确保 Upstream 支持 TypeSafe /v1/systemone，或开启本地兜底。", "");
+      } else {
+        setAiNote("已切到「LLM 对照」(/v1/chat/completions)，适合对比普通大模型与 Jev 的速度和水平。", "");
+      }
+    });
+  });
+
+  [
+    [aiRefs.corner, "corner", "value"],
+    [aiRefs.encoding, "encoding", "value"],
+    [aiRefs.includeFeatures, "includeFeatures", "checked"],
+    [aiRefs.allowFallback, "allowFallback", "checked"],
+    [aiRefs.mode, "mode", "value"],
+    [aiRefs.baseUrl, "baseUrl", "value"],
+    [aiRefs.model, "model", "value"],
+    [aiRefs.apiKey, "apiKey", "value"]
+  ].forEach(([el, key, prop]) => {
+    el.addEventListener("change", () => {
+      aiCfg[key] = el[prop];
+      saveAiCfg();
+    });
+  });
+
+  aiRefs.testBtn.addEventListener("click", async () => {
+    aiRefs.testBtn.disabled = true;
+    const prev = aiRefs.testBtn.textContent;
+    aiRefs.testBtn.textContent = "测试中…";
+    try {
+      const mat = getTierMatrix();
+      const legal = getLegalMoves(mat);
+      const res = aiCfg.engine === "llm"
+        ? await callLlm(mat, legal.length ? legal : ["left", "right"])
+        : await callJev(mat, legal.length ? legal : ["left", "right"]);
+      setAiNote(`连通成功！返回 ${DIR_LABEL[res.move]}（把握 ${Math.round(res.confidence * 100)}% · ${Math.round(res.latency_ms)}ms）`, "is-ok");
+    } catch (err) {
+      setAiNote(`接口暂未通：${err.message}`, "is-error");
+    } finally {
+      aiRefs.testBtn.disabled = false;
+      aiRefs.testBtn.textContent = prev;
+    }
+  });
+
+  // Reset AI stats cleanly on restart
+  [newBtn, retryBtn, victoryRestartBtn].forEach(btn => {
+    btn.addEventListener("click", () => {
+      aiPausedForMilestone = false;
+      stopAutoPlay();
+      aiMoves = 0; aiFallbacks = 0; aiLatencySum = 0; aiLatencyCount = 0;
+      aiRefs.statLat.textContent = "--";
+      aiRefs.statAvg.textContent = "--";
+      aiRefs.statMoves.textContent = "0";
+      aiRefs.statFb.textContent = "0";
+      aiRefs.verdict.textContent = "等待推演…";
+      aiRefs.conf.textContent = "把握 --";
+      aiRefs.probList.querySelectorAll(".prob-row").forEach(row => {
+        row.classList.remove("illegal", "chosen");
+        row.querySelector(".prob-fill").style.width = "0%";
+        row.querySelector(".prob-pct").textContent = "--";
+      });
+      aiRefs.log.innerHTML = "";
+    });
+  });
+
+  // Check if served by server.py proxy
+  loadAiCfg();
+  syncAiInputsFromCfg();
+  if (location.protocol.startsWith("http")) {
+    fetch("/api/health").then(r => r.ok ? r.json() : null).then(h => {
+      if (h && h.proxy) {
+        if (!localStorage.getItem(AI_CFG_KEY)) {
+          aiCfg.mode = "proxy";
+          aiCfg.baseUrl = h.default_upstream || aiCfg.baseUrl;
+          aiCfg.model = h.default_model || aiCfg.model;
+          if (h.has_env_key && /jev/i.test(aiCfg.model)) {
+            aiCfg.engine = "jev";
+          }
+          syncAiInputsFromCfg();
+        }
+      }
+    }).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
